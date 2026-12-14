@@ -40,7 +40,8 @@ The website's normal shared-link flow does not fetch ChatGPT from the server. Th
 ## Import modules
 
 - `src/lib/extractors/shared-page-import.ts`: inert HTML parsing, mobile payload envelope handling, Turbo Stream chunk concatenation, conversation discovery, and normalization.
-- `src/lib/extractors/shared-link-import.ts`: isolated server-fetch helper, disabled at the API boundary by default.
+- `src/lib/extractors/shared-link-import.ts`: isolated server-fetch helper, disabled at the API boundary by default and guarded by hosting policy.
+- `src/lib/extractors/shared-link-policy.ts`: fail-closed hosting decision; Vercel system environment markers and the `x-vercel-id` request header override the opt-in flag.
 - `src/lib/extractors/chatgpt-html-extractor.ts`: static role-marked DOM fallback.
 - `src/lib/import/export-conversation.ts`: `mapping/current_node` branch normalization into the provider-neutral conversation model.
 - `src/lib/conversation/validation.ts`: runtime validation before the renderer sees imported content.
@@ -49,7 +50,7 @@ The local adapter never evaluates page JavaScript. It treats script contents as 
 
 ## Bounded parsing
 
-Phase 1 uses an 8 MB HTML guard at local and opt-in server retrieval boundaries. Independent graph, read-budget, depth, traversal, message-count, HTML-node and HTML-depth limits remain in place. Unknown schema variants are explicit errors, not silently treated as empty chats.
+The local parser uses an 8 MB HTML guard. Independent graph, read-budget, depth, traversal, message-count, HTML-node and HTML-depth limits remain in place. Unknown schema variants are explicit errors, not silently treated as empty chats.
 
 The complete message schema for the reported mobile payload is not yet confirmed from a full sanitized live fixture. The parser supports the documented envelope plus export-like message records and will reject unknown message shapes.
 
@@ -57,7 +58,7 @@ The complete message schema for the reported mobile payload is not yet confirmed
 
 The working extension repository remains a reference for semantic selectors, the normalized message model, code/math/media parsing, and print rendering.
 
-The extension's `chatgptCollector.ts` is the reference implementation for the website's bounded bookmarklet collector. The website port now supports these user-initiated browser behaviors:
+The extension's `chatgptCollector.ts` is the reference implementation for the website's bounded bookmarklet collector. The website port supports these user-initiated browser behaviors:
 
 - controlled upward scrolling through virtualized history;
 - overlapping viewport captures and stable order merging;
@@ -67,20 +68,20 @@ The extension's `chatgptCollector.ts` is the reference implementation for the we
 - two-pass tail verification and three-pass beginning verification;
 - progress / cancellation, bounded work, and scroll-position restoration.
 
-The website implementation is not a byte-for-byte copy of extension code and does not make remote requests. A DOM capture is marked complete only when its diagnostics and parsed message count agree, strong identities remain stable, both ends are verified, and no gaps remain. Otherwise it is visibly marked partial. See `docs/PHASE_2_FULL_CAPTURE.md`.
+A DOM capture is marked complete only when its diagnostics and parsed message count agree, strong identities remain stable, both ends are verified, and no gaps remain. Otherwise it is visibly marked partial. Synthetic Playwright fixtures exercise virtualized history, skipped-window recovery, cancellation and scroll restoration. They do not replace a sanitized live ChatGPT fixture. See `docs/PHASE_2_FULL_CAPTURE.md`.
 
 ## Server retrieval policy
 
-`SHARED_LINK_SERVER_FETCH_ENABLED` defaults to `false`. It may be enabled only in a hosting environment that has explicitly confirmed this type of remote share-page retrieval is allowed. Vercel's Acceptable Use Policy lists scraping and proxying among prohibited activities, so do not enable this path on Vercel without policy confirmation.
+`SHARED_LINK_SERVER_FETCH_ENABLED` defaults to `false`. Server-side retrieval is blocked whenever Vercel system environment markers or the `x-vercel-id` request header are present, regardless of the opt-in flag. Vercel's Acceptable Use Policy lists scraping and proxying among prohibited activities; this app therefore uses the browser-local import path on Vercel.
 
-No ChatGPT credentials or cookies are forwarded or requested.
+Outside Vercel, the opt-in flag is reserved for controlled use on a hosting provider whose policy has been explicitly checked. No ChatGPT credentials or cookies are forwarded or requested.
 
 ## Shared-link failure contract
 
-The inspection route returns stable parser/import error codes. src/lib/extractors/shared-import-errors.ts maps those codes to user-facing categories and recovery guidance. The browser validates the inspection response and normalized ConversationData before displaying a successful result. Transient upstream/network errors may be retried by an explicit user action; unsupported formats, invalid payloads, missing shares, and safety-limit failures are not automatically retried. This follows the extension's typed ExtensionResponse pattern without importing Chrome runtime types.
+The inspection route returns stable parser/import error codes. `src/lib/extractors/shared-import-errors.ts` maps those codes to user-facing categories and recovery guidance. The browser validates the inspection response and normalized ConversationData before displaying a successful result. Transient upstream/network errors may be retried by an explicit user action; unsupported formats, invalid payloads, missing shares, and safety-limit failures are not automatically retried.
 
-SERVER_RETRIEVAL_DISABLED means the public URL validated but the website did not make a server-side fetch. It is not evidence that the share was accessible. Server-side retrieval remains disabled by default.
+`SERVER_RETRIEVAL_DISABLED` means the public URL validated but the website did not make a server-side fetch. Its retrieval reason distinguishes a default-off configuration from the Vercel hosting-policy guard. It is not evidence that the share was accessible.
 
 ## PDF and print path
 
-The existing semantic PDF renderer and same-origin print page remain unchanged in Phase 1. They consume validated `ConversationData`, apply the existing settings, and use the native browser Save as PDF dialog. The PDF renderer is not the primary cause of the reported share-link failures.
+The existing semantic PDF renderer and same-origin print page consume validated `ConversationData`, apply the existing settings, and use the native browser Save as PDF dialog. The PDF renderer is not the primary cause of the reported share-link failures.

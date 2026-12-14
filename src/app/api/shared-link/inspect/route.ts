@@ -1,5 +1,6 @@
 import { validateChatGPTShareLink } from "@/lib/security/shared-link";
 import { retrieveSharedConversation, SharedImportError } from "@/lib/extractors/shared-link-import";
+import { getSharedLinkServerRetrievalMode } from "@/lib/extractors/shared-link-policy";
 
 const MAX_BODY_BYTES = 4096;
 
@@ -54,13 +55,18 @@ export async function POST(request: Request): Promise<Response> {
   const result = validateChatGPTShareLink((body as Record<string, unknown>).url);
   if (!result.ok) return respond(result, 400);
   if ((body as Record<string, unknown>).retrieve === true) {
-    if (process.env.SHARED_LINK_SERVER_FETCH_ENABLED !== "true") {
+    const retrievalMode = getSharedLinkServerRetrievalMode(process.env, request.headers);
+    if (retrievalMode !== "enabled-by-configuration") {
+      const blockedByVercel = retrievalMode === "blocked-by-vercel-policy";
       return respond({
         ...result,
         retrieval: "disabled",
+        retrievalReason: retrievalMode,
         conversionReady: false,
         code: "SERVER_RETRIEVAL_DISABLED",
-        message: "The shared-link URL is valid, but server-side retrieval is disabled for this deployment.",
+        message: blockedByVercel
+          ? "Server-side ChatGPT share retrieval is blocked on Vercel deployments. Use browser-local capture or a ChatGPT data export."
+          : "The shared-link URL is valid, but server-side retrieval is disabled for this deployment.",
         nextStep: "browser-capture",
       });
     }
@@ -84,16 +90,17 @@ export async function POST(request: Request): Promise<Response> {
   });
 }
 
-export function GET(): Response {
+export function GET(request?: Request): Response {
+  const retrievalMode = getSharedLinkServerRetrievalMode(process.env, request?.headers);
   return respond({
     service: "shared-link-inspection",
     stage: "shared-link-import",
-    retrieval: process.env.SHARED_LINK_SERVER_FETCH_ENABLED === "true" ? "enabled-by-configuration" : "disabled-by-default",
+    retrieval: retrievalMode,
     supports: ["https://chatgpt.com/share/<uuid>"],
     limitations: [
       "Link validation does not mean the conversation can be fetched.",
       "Private /c/ URLs and workspace-restricted shares cannot be imported without appropriate access.",
-      "Server-side share retrieval is disabled unless SHARED_LINK_SERVER_FETCH_ENABLED=true is explicitly configured on a hosting provider that permits this use.",
+      "Server-side share retrieval is disabled by default; SHARED_LINK_SERVER_FETCH_ENABLED=true is an opt-in on non-Vercel hosts only, and retrieval is blocked on Vercel deployments.",
       "The browser capture bookmarklet and ChatGPT data-export import do not use server-side share retrieval.",
     ],
   });
