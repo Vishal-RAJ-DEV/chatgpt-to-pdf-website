@@ -46,6 +46,6 @@ test("clipboard snapshot from a different shared link is rejected", async ({ pag
 
   await page.evaluate(text => navigator.clipboard.writeText(text), snapshot);
   await page.getByRole("button", { name: "Import captured conversation" }).click();
-  await expect(page.getByText(/Clipboard capture is not from the shared link/)).toBeVisible();
+  await expect(page.getByText(/This capture is not from the shared link/)).toBeVisible();
   await expect(page.getByText("Structured conversation extracted (partial snapshot)")).toHaveCount(0);
 });
