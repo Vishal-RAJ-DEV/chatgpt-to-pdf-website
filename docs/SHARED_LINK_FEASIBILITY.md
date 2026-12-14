@@ -1,41 +1,59 @@
-# Shared-link feasibility report — Chunk 2
+# Shared-link feasibility and deployment decision
 
-Date: 2026-10-26
+**Updated:** 14 December 2026
 
-## What is verified
+## What a shared URL does and does not guarantee
 
-1. Official ChatGPT help documents personal-account shared conversation links at `https://chatgpt.com/share/<conversation-id>` and notes that some workspace shares are restricted to authorized recipients. A share may represent a snapshot, only one response, or supported subset rather than every live-chat object.
-2. The official public example `https://chatgpt.com/share/696ac45b-70d8-8003-9ca4-320151e0816e` was discoverable through a published open-source import project's documentation. Opening it with the text-oriented browsing tool showed a generic ChatGPT page shell, **not** a machine-readable transcript. This is insufficient evidence to claim link-to-conversation extraction.
-3. Other independent open-source projects report that ChatGPT shared pages embed conversation data in React Server Components/Next.js hydration streams. These are implementation details, not a documented stable API. We must not depend on a fixed schema without real-site verification and maintenance.
-4. A direct outbound probe to chatgpt.com from the available execution environment failed on DNS resolution. Therefore **no authenticated or unauthenticated end-to-end ChatGPT remote fetch was verified in this chunk**.
-5. Vercel's published fair-use guidelines explicitly classify **scrapers** as never fair use, and the Vercel Acceptable Use Policy prohibits scraping or proxying. Therefore automated HTML harvesting is **disabled**, not silently routed through Vercel.
-6. Private chat URLs (`/c/...`) cannot be retrieved by this service without authorization to the owner's ChatGPT account; no passwords, cookies or auth tokens will ever be requested.
+A `https://chatgpt.com/share/<uuid>` URL identifies a public share page when the share is available. It is not a documented, stable transcript API. The share can be unavailable, access-restricted, deleted, blocked, or returned in a changing internal page format. Private `/c/<id>` conversations are not accessible to this website merely from a URL.
 
-## Implemented and testable now
+The website must not request ChatGPT passwords, cookies, or session tokens.
 
-- `validateChatGPTShareLink`: strict URL checking, canonicalization and actionable failures.
-- `POST /api/shared-link/inspect`: validates URL format only, rate/size bounded via a strict 4 KiB body, never sends remote requests.
-- `GET /api/shared-link/inspect`: capabilities plus limitations for integration checks.
-- `inspectUserProvidedSharedHtml(html)`: limited proof-of-concept extraction of plaintext from **static role-marked HTML**. Implemented with parse5 in the user's browser (no script/CSS execution or external image requests). Detects hydration-only shells and blocked/login pages. The result is always considered incomplete and **cannot generate a PDF**.
-- A working UI lets a user paste and validate a link and optionally inspect already-available HTML locally.
+## Evidence and remaining uncertainty
 
-## Risk / decision
+The repository audit records a December 4, 2026 community HAR report describing:
 
-**Go on Next.js + Vercel** for user-controlled imports and browser-local PDF rendering.
+- a `#__WEB_MOBILE_DATA__` script with `conversationSourceProtocol: "2"`;
+- a `kind: "conversation"` envelope and a `conversation.messages` collection;
+- a successful page response reported at approximately 5.88 MB;
+- separate requests that returned HTTP 503 and a `kind: "not_found"` payload.
 
-**No-go at this stage** for automatic backend download and parsing of arbitrary chatgpt.com/share URLs via Vercel functions. It is not an established API, could encounter login/bot checks, and introduces hosting-policy risk.
+This is community-provided implementation evidence, not an official OpenAI API contract. The report does not provide a complete message schema. The Phase 1 adapter therefore normalizes only the supported export-like message records and deliberately returns `UNSUPPORTED_SHARE_FORMAT` for unfamiliar variants.
 
-## Next recommended work
+## Chosen product architecture
 
-Continue Chunk 3 with the shared normalized conversation model. Chunk 4 can build a browser-local adapter for user-supplied HTML and eventually richer export formats, adapting the original extension's parsing. Revisit direct URL import only with a permitted, stable access mechanism and a compliant hosting architecture.
+**Preferred:** user-initiated browser-local capture or ChatGPT's own data export, followed by local parsing and browser print.
 
-## References
+The capture bookmarklet:
 
-- OpenAI shared link help: https://help.openai.com/en/articles/7925741-chatgpt-shared-links-faq
-- OpenAI current sharing help: https://help-lb.openai.com/en/articles/7925741-sharing-conversations-and-scheduled-tasks-in-chatgpt
-- Vercel fair use: https://vercel.com/docs/limits/fair-use-guidelines
-- Vercel acceptable use: https://vercel.com/legal/acceptable-use-policy
-- Independent React payload investigation: https://github.com/pencil311/chat-share-reader
-- Published public-link import example: https://github.com/raymindai/memory-wiki/blob/main/docs/v6-progress/W1-chatgpt-share-import.md
+1. runs only when the user activates it while viewing a ChatGPT share page;
+2. copies the embedded mobile payload if present;
+3. otherwise copies the visible, currently mounted DOM;
+4. does not fetch a URL, access cookies, or transmit conversation data to the website server.
 
-This is a technical feasibility result, **not** legal approval for scraping or assurance that shared-link conversion works.
+The DOM fallback is potentially partial because the website bookmarklet does not yet port the extension's long-thread scroll / overlap / continuity collector.
+
+**Server-side retrieval:** disabled by default. It exists only behind `SHARED_LINK_SERVER_FETCH_ENABLED=true` for controlled use on a hosting provider that has explicitly permitted it. Do not enable it on Vercel without resolving the policy question first.
+
+Vercel's Acceptable Use Policy lists scraping and proxying among prohibited activities: https://vercel.com/legal/acceptable-use-policy. The website's deployment architecture must be reviewed against the current policy before using any remote share-page fetch.
+
+## Parser compatibility implemented in Phase 1
+
+- `__WEB_MOBILE_DATA__` protocol envelope version 2;
+- `mapping/current_node` and `linear_conversation` roots;
+- concatenation of split `streamController.enqueue(...)` chunks;
+- bounded handling of simple deferred Turbo Stream graph lines;
+- explicit errors for upstream failure, too-large input, unsupported format, and invalid normalized conversation.
+
+The old 2 MB ceiling was raised to a bounded 8 MB candidate limit in the local parser and opt-in fetch path, with node/graph/depth/message limits preserved.
+
+## What is not yet verified
+
+- A complete sanitized current live `__WEB_MOBILE_DATA__` response has not yet been committed as a fixture.
+- Every current ChatGPT share message variant is not guaranteed to normalize.
+- Browser capture of DOM-only virtualized long conversations is not yet equivalent to the extension's full collector.
+- Real share URLs may still return 503; this is upstream availability, not a parser defect.
+- A live end-to-end share-to-PDF test was not part of the deterministic CI suite.
+
+## Revisit criteria
+
+Do not call automatic share-link conversion production-ready until a sanitized current share fixture is tested, imported counts/order are compared to the visible source, PDF content is inspected, upstream failure handling is verified, and the hosting/deployment approach is approved.
