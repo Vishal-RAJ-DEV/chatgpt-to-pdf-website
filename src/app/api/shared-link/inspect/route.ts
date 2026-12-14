@@ -100,7 +100,7 @@ export function GET(): Response {
     limitations: [
       "Link validation does not mean the conversation can be fetched.",
       "Private /c/ URLs and workspace-restricted shares cannot be imported without appropriate access.",
-      "Server-side share retrieval is disabled by default and blocked on Vercel deployments.",
+      "Server-side share retrieval is disabled by default; SHARED_LINK_SERVER_FETCH_ENABLED=true is an opt-in on non-Vercel hosts only, and retrieval is blocked on Vercel deployments.",
       "The browser capture bookmarklet and ChatGPT data-export import do not use server-side share retrieval.",
     ],
   });
