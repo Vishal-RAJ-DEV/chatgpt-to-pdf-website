@@ -26,7 +26,7 @@ export type HtmlProbeResult = {
   warnings: string[];
 };
 
-const MAX_HTML_CHARS = 2_000_000;
+const MAX_HTML_CHARS = 8_000_000;
 const BLOCK_TAGS = new Set(["p", "div", "article", "section", "li", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "pre", "tr", "br"]);
 const IGNORED_TAGS = new Set(["script", "style", "noscript", "template", "svg", "iframe", "button", "nav", "aside", "footer"]);
 
@@ -77,7 +77,7 @@ function titleOf(root: TreeNode): string | null {
 
 export function inspectUserProvidedSharedHtml(html: string): HtmlProbeResult {
   if (html.length > MAX_HTML_CHARS) {
-    throw new Error("HTML sample exceeds the 2 MB local preview limit.");
+    throw new Error("HTML sample exceeds the 8 MB local preview limit.");
   }
   const root = parse(html) as TreeNode;
   const messages: PrototypeMessage[] = [];
