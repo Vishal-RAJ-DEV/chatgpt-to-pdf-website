@@ -18,6 +18,7 @@ export const CHATGPT_DOM_CAPTURE_SCRIPT = String.raw`(async function () {
   var FAST_WAITS = [280, 480, 760, 1100];
   var RECOVERY_WAIT = 850;
   var SETTLE_MS = 120;
+  var MUTATION_QUIET_MS = 200;
   var REQUIRED_TAIL_PASSES = 2;
   var REQUIRED_TOP_PASSES = 3;
   var TOP_TOLERANCE = 2;
@@ -374,28 +375,55 @@ export const CHATGPT_DOM_CAPTURE_SCRIPT = String.raw`(async function () {
       window.dispatchEvent(new Event("scroll"));
     }
   }
-  function waitForMutation(root, timeoutMs) {
+  function waitForMutationQuiet(root, timeoutMs, requestedQuietMs) {
     return new Promise(function (resolve) {
+      var quietMs = typeof requestedQuietMs === "number" && Number.isFinite(requestedQuietMs)
+        ? Math.max(0, requestedQuietMs) : MUTATION_QUIET_MS;
       if (!window.MutationObserver || !root) {
-        window.setTimeout(function () { resolve(false); }, timeoutMs);
+        window.setTimeout(function () { resolve(false); }, timeoutMs + quietMs);
         return;
       }
+
       var finished = false;
-      var observer = new MutationObserver(function () {
+      var changed = false;
+      var quietTimer = null;
+      var firstMutationTimer = null;
+      var hardTimer = null;
+      var observer = null;
+      function finish() {
         if (finished) return;
         finished = true;
-        observer.disconnect();
-        window.clearTimeout(timer);
-        resolve(true);
+        if (observer) observer.disconnect();
+        if (quietTimer !== null) window.clearTimeout(quietTimer);
+        if (firstMutationTimer !== null) window.clearTimeout(firstMutationTimer);
+        if (hardTimer !== null) window.clearTimeout(hardTimer);
+        resolve(changed);
+      }
+
+      observer = new MutationObserver(function () {
+        if (finished) return;
+        changed = true;
+        if (firstMutationTimer !== null) {
+          window.clearTimeout(firstMutationTimer);
+          firstMutationTimer = null;
+        }
+        if (quietTimer !== null) window.clearTimeout(quietTimer);
+        quietTimer = window.setTimeout(finish, quietMs);
       });
-      observer.observe(root, { childList: true, subtree: true, attributes: true,
-        attributeFilter: ["data-message-author-role","data-conversation-role","data-role","data-turn-key","data-turn-id","data-message-id","data-message-uuid","data-testid","hidden","aria-hidden"] });
-      var timer = window.setTimeout(function () {
-        if (finished) return;
-        finished = true;
-        observer.disconnect();
-        resolve(false);
+      observer.observe(root, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        characterData: true,
+        attributeFilter: ["data-message-author-role","data-conversation-role","data-role","data-turn-key","data-turn-id","data-message-id","data-message-uuid","data-testid","hidden","aria-hidden"]
+      });
+
+      // No conversation mutation: preserve the original bounded wait. After a
+      // mutation, require a quiet window, but cap the full wait at timeout+quiet.
+      firstMutationTimer = window.setTimeout(function () {
+        if (!changed) finish();
       }, timeoutMs);
+      hardTimer = window.setTimeout(finish, timeoutMs + quietMs);
     });
   }
   function wait(ms) {
@@ -437,7 +465,7 @@ export const CHATGPT_DOM_CAPTURE_SCRIPT = String.raw`(async function () {
     } else if (point.range > 0 && range > 0 && point.position > range) {
       target = Math.min(range, (point.position / point.range) * range);
     }
-    var pending = waitForMutation(element, 260);
+    var pending = waitForMutationQuiet(element, 260, 50);
     setScrollPosition(element, target, negative);
     fireScroll(element);
     return pending.then(function () { return wait(50); }).then(function () {
@@ -708,10 +736,11 @@ export const CHATGPT_DOM_CAPTURE_SCRIPT = String.raw`(async function () {
     };
   }
   function waitAndSettle(position, timeout, settle) {
-    var pending = waitForMutation(scrollElement, timeout);
+    var quietWindow = Math.max(settle, MUTATION_QUIET_MS);
+    var pending = waitForMutationQuiet(scrollElement, timeout, quietWindow);
     setScrollPosition(scrollElement, position, negativeScroll);
     fireScroll(scrollElement);
-    return pending.then(function () { return wait(settle); });
+    return pending;
   }
   function finishHtml() {
     var messages = order.map(function (id) { return messageStore.get(id); }).filter(Boolean);
@@ -831,8 +860,7 @@ export const CHATGPT_DOM_CAPTURE_SCRIPT = String.raw`(async function () {
           break;
         }
         var topWait = topStability === 0 ? 650 : (topStability === 1 ? 1000 : 1500);
-        await waitForMutation(scrollElement, topWait);
-        await wait(80);
+        await waitForMutationQuiet(scrollElement, topWait, MUTATION_QUIET_MS);
         if (!assertCaptureCanContinue()) break;
         latest = captureSnapshot();
         var atTop = scrollPosition(scrollElement, negativeScroll) <= TOP_TOLERANCE;
