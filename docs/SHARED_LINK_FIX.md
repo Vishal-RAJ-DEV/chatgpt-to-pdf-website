@@ -111,3 +111,24 @@ Use --require-live with a sanitized capture and its manifest to enforce the evid
 The inspection API now reports SERVER_RETRIEVAL_DISABLED when a URL is valid but no server fetch is attempted. The UI maps stable API/parser error codes to distinct categories and recovery steps: upstream failure/timeout, missing share, blocked response, unsupported format, malformed payload, size/complexity limit, invalid link, and model/API validation failure. It also distinguishes local capture file errors and mismatched share-source markers.
 
 A manual retry is shown only for transient upstream/network failures. No automatic retry loop was added, and server-side retrieval remains disabled by default. See [Phase 4 typed import failures](PHASE_4_IMPORT_FAILURE_GUIDANCE.md).
+
+
+## Phase 5 — hosting-policy guard
+
+Server-side ChatGPT share retrieval is blocked whenever Vercel environment markers or the x-vercel-id request header are present, even when SHARED_LINK_SERVER_FETCH_ENABLED=true is configured. Retrieval remains disabled by default outside Vercel. This app therefore uses the browser-local import flow on Vercel. See docs/PHASE_5_HOSTING_POLICY_GUARD.md.
+
+## Phase 6 — P0 live-fixture intake
+
+The original audit requires real sanitized successful and failing source fixtures before claiming live compatibility. The current committed mobile success and 503 samples remain synthetic.
+
+Phase 6 adds a local-only sanitizer for protocol-2 __WEB_MOBILE_DATA__ captures:
+
+~~~bash
+npm run sanitize:share-fixture -- path/to/private-capture.html path/to/sanitized-share.html path/to/share.manifest.json --http-status 200 --captured-at 2026-12-14T10:00:00Z
+~~~
+
+For a captured not_found payload with an observed HTTP 503 document response, pass --http-status 503. The sanitizer requires the payload failedEntity.status to match the observed response status and emits only the error envelope/status. It rejects non-protocol-2 payloads rather than applying unsafe blind redaction.
+
+The tool removes the original surrounding page and unrelated scripts, replaces identifiers, URLs, assets, timestamps and transcript strings, and retains only the supported envelope/structure needed by the importer. It writes a digest-pinned manifest with manual checks false. It never changes the private input. Keep raw captures and HAR files off GitHub; commit only the reviewed sanitized HTML and its manifest.
+
+Run npm run validate:share-fixture with --require-live only after manually checking the source message count/order, website preview, and generated PDF. For an error fixture, verify the observed status and preserved error shape first. A green synthetic test does not satisfy the live-fixture requirement. See docs/PHASE_6_LIVE_FIXTURE_INTAKE.md.

@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "classification": "synthetic",
+  "sourceProtocol": "web-mobile-data-v2-error",
+  "expected": {
+    "errorCode": "UPSTREAM_UNAVAILABLE",
+    "responseStatus": 503,
+    "failedEntityStatus": 503
+  }
+}

@@ -80,3 +80,12 @@ The API reports one of three runtime retrieval states:
 - `blocked-by-vercel-policy`: Vercel is detected via an environment marker or request header; this always takes precedence over the opt-in flag.
 
 The Vercel guard is covered at the policy-helper and API levels, including an assertion that no remote fetch occurs when Vercel is detected.
+
+
+## Phase 6 — real fixture intake and outstanding evidence
+
+The original audit's P0 requirement is still open: the repository does not yet contain a complete sanitized current successful share response or a sanitized live not_found/503 response. The available December 4, 2026 community report is simplified evidence, not an actual share-page fixture and not a complete schema specification.
+
+The project now includes a local-only sanitizer for the observed protocol-2 mobile-data script and a validator mode for sanitized live-error fixtures. The sanitizer strips unrelated page HTML/scripts, replaces identifiers/URLs/assets/timestamps/text, preserves the supported message envelope and selected rich-content structure, and generates a digest-pinned manifest with human-review flags false. It refuses unrecognized formats rather than guessing how to redact them.
+
+No live compatibility status changes as a result of adding this tooling. A successful authorized capture must still be imported using the actual adapter, compared with the original transcript, reviewed in preview and PDF, and only then accepted with manual manifest checks. A live error fixture must match its observed browser network status and the sanitized error shape. See docs/PHASE_6_LIVE_FIXTURE_INTAKE.md.

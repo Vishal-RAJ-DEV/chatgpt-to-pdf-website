@@ -32,8 +32,14 @@ Implemented stable error codes and distinct recovery guidance for upstream failu
 ### Phase 5 — hosting-policy guard and documentation alignment
 Implemented a fail-closed guard that blocks optional server-side share retrieval on Vercel even when the opt-in flag is set. The API exposes the reason, tests prove no outbound fetch occurs in Vercel mode, and the feasibility/architecture/README documentation now agrees with the actual browser-local collector and hosting boundary.
 
+### Phase 6 — P0 live-fixture intake and sanitization
+Implemented a local-only intake tool for the observed `__WEB_MOBILE_DATA__` protocol-2 envelope. It strips unrelated HTML/scripts, sanitizes conversation values and identifiers while retaining structural fields and selected Markdown block shapes, creates a digest-pinned manifest template, and can capture a sanitized `not_found` error fixture with its observed status. The validator now checks expected-error fixtures separately from successful conversation/print fixtures.
+
+The community report publishes only a simplified protocol envelope and anonymized status measurements, not a complete HAR or full successful response. Therefore, this phase prepares the real-fixture workflow but does not claim that a live capture has been obtained.
+
 ## Open acceptance gates
 
-- A complete sanitized current live share fixture is still required. Synthetic data must not be relabeled as live evidence.
-- Manually compare a live fixture's message count/order, preview, and generated PDF against the original share.
+- A complete sanitized current live successful share fixture is still required. Synthetic data must not be relabeled as live evidence.
+- A sanitized live `not_found`/503 response should be captured separately when available; it must preserve only the error shape and observed status.
+- Manually compare a live successful fixture's message count/order, preview, and generated PDF against the original share before setting the manual-check flags.
 - Actual Vercel deployment, independent host-policy review, Firefox/Safari print validation, and public release need explicit owner approval.

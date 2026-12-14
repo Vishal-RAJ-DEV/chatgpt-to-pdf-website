@@ -44,15 +44,24 @@ Run the fixture check with:
 npm run validate:share-fixture -- tests/fixtures/share-mobile-v2.synthetic.html tests/fixtures/share-mobile-v2.synthetic.manifest.json
 ```
 
-Add `--require-live` to a sanitized-capture run to enforce the live-evidence gate.
-
 ## Phase 4 failure handling
 
 Shared-link and local-capture errors are presented by type, not collapsed into a generic import failure. Upstream outages/timeouts, missing shares, blocked requests, unsupported formats, malformed payloads, size limits, invalid links, and disabled server retrieval each show a different explanation and next step. A manual retry is offered only for transient failures. See [Phase 4 typed import failures](docs/PHASE_4_IMPORT_FAILURE_GUIDANCE.md).
 
 ## Phase 5 hosting-policy guard
 
-A fail-closed runtime check blocks server-side ChatGPT share retrieval whenever Vercel system environment markers are present. This remains true even when `SHARED_LINK_SERVER_FETCH_ENABLED=true` is configured. The inspection endpoint reports the blocked reason. Browser-local capture, uploaded HTML and ChatGPT JSON export are unaffected. See [Phase 5 hosting-policy guard](docs/PHASE_5_HOSTING_POLICY_GUARD.md).
+A fail-closed runtime check blocks server-side ChatGPT share retrieval whenever Vercel system environment markers or the `x-vercel-id` request header are present. This remains true even when `SHARED_LINK_SERVER_FETCH_ENABLED=true` is configured. The inspection endpoint reports the blocked reason. Browser-local capture, uploaded HTML and ChatGPT JSON export are unaffected. See [Phase 5 hosting-policy guard](docs/PHASE_5_HOSTING_POLICY_GUARD.md).
+
+## Phase 6 real-fixture intake
+
+The Phase 3 synthetic fixture remains a regression sample, not live compatibility evidence. Phase 6 adds a local-only sanitization command for the observed protocol-2 mobile-data script. It removes page scripts, identifiers, request data, URLs and transcript text while retaining the payload envelope, message order, role metadata, and supported rich-content structure. It also creates an incomplete manifest template for human review.
+
+```bash
+npm run sanitize:share-fixture -- ./private-capture.html ./sanitized-share.html ./share.manifest.json --http-status 200 --captured-at 2026-12-14T10:00:00Z
+npm run validate:share-fixture -- ./sanitized-share.html ./share.manifest.json --require-live
+```
+
+For a captured `kind: "not_found"` response, pass the observed response status (for example, `--http-status 503`). The sanitizer outputs only the protocol, error kind and status. It supports only `#__WEB_MOBILE_DATA__` protocol 2; other formats are rejected rather than blindly redacted. Manual checks are initially false and must only be set true after comparing the sanitized artifact with the original source, preview and PDF. Keep the original capture private and never commit it. See [Phase 6 live-fixture intake](docs/PHASE_6_LIVE_FIXTURE_INTAKE.md).
 
 ## PDF output
 

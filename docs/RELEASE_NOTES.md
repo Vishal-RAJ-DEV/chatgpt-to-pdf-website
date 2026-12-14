@@ -72,3 +72,29 @@ Server-side retrieval remains disabled by default. A sanitized current live shar
 - Server-side retrieval must not be enabled on Vercel without explicit confirmation that the hosting policy permits it.
 
 Run `npm run check` and `npm run test:browser` in CI. A green deterministic CI run does not establish compatibility with every live ChatGPT share format.
+
+
+## Phase 5: hosting-policy guard and documentation alignment
+
+Implemented on branch feat/phase-5-vercel-retrieval-policy-guard:
+
+- add a fail-closed runtime guard that blocks optional server-side ChatGPT share retrieval when Vercel environment markers or the x-vercel-id request header are present;
+- make Vercel detection override SHARED_LINK_SERVER_FETCH_ENABLED=true;
+- preserve default-off behavior outside Vercel;
+- expose the effective retrieval mode in the shared-link inspection API;
+- align the README, architecture, roadmap and feasibility documents with the implemented browser-local collector and hosting boundary.
+
+The Phase 5 PR passed Node tests, TypeScript, ESLint, production build, and the Chromium browser/print/PDF suite. The change is merged to main. See docs/PHASE_5_HOSTING_POLICY_GUARD.md.
+
+## Phase 6: P0 live-fixture intake and sanitization
+
+Implemented on branch feat/phase-6-live-fixture-intake:
+
+- add a local-only sanitizer for the observed protocol-2 __WEB_MOBILE_DATA__ script;
+- strip the surrounding HTML and unrelated scripts, replace identifiers, URLs, timestamps, asset pointers and transcript strings, and preserve the supported message envelope and selected rich-content structure;
+- sanitize kind:not_found errors down to the protocol, error kind and observed failedEntity status;
+- generate digest-pinned manifest templates with all manual acceptance flags initially false;
+- extend validate:share-fixture to check expected live error responses separately from successful transcript/print handoff fixtures;
+- add a clearly labelled synthetic mobile 503 fixture and sanitizer tests.
+
+This phase adds the tools needed to create a safe representative fixture. It does not claim that a current live capture has been obtained. The original December 4, 2026 community report provides only simplified protocol/status evidence, not the raw successful HTML or complete live message schema. A user-authorized live fixture and manual source/preview/PDF comparison remain open.
