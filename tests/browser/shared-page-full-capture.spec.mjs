@@ -35,7 +35,8 @@ const fixture = `<!doctype html><html><head><title>Virtualized capture fixture -
       article.className = "turn";
       article.style.top = (index * stride) + "px";
       article.dataset.messageAuthorRole = index % 2 ? "assistant" : "user";
-      article.dataset.messageId = "message-" + index;
+      article.dataset.turnKey = "turn-" + Math.floor(index / 2);
+      if (index % 2 === 0) article.dataset.messageId = "message-" + index;
       article.dataset.testid = "conversation-turn-" + index;
       article.innerHTML = "<p>MARKER_" + index + " This message must be retained in the full export.</p>";
       fragment.appendChild(article);
@@ -93,7 +94,9 @@ test("full capture scans virtualized history, verifies continuity, and restores 
   });
 
   expect(result.count).toBe(totalMessages);
-  expect(result.ids).toEqual(Array.from({ length: totalMessages }, (_, index) => "user:message-" + index).map((id, index) => index % 2 ? "assistant:message-" + index : id));
+  expect(result.ids).toEqual(Array.from({ length: totalMessages }, (_, index) =>
+    index % 2 === 0 ? "user:message-" + index : "group:assistant:turn-" + Math.floor(index / 2)
+  ));
   expect(result.text).toHaveLength(totalMessages);
   for (let index = 0; index < totalMessages; index++) {
     expect(result.text[index]).toContain("MARKER_" + index);
