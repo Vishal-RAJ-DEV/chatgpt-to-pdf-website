@@ -5,11 +5,13 @@ import { validateShareFixture } from "../scripts/validate-share-fixture.mjs";
 
 const fixturePath = new URL("./fixtures/share-mobile-v2.synthetic.html", import.meta.url);
 const manifestPath = new URL("./fixtures/share-mobile-v2.synthetic.manifest.json", import.meta.url);
+const errorFixturePath = new URL("./fixtures/share-mobile-v2-not-found-503.synthetic.html", import.meta.url);
+const errorManifestPath = new URL("./fixtures/share-mobile-v2-not-found-503.synthetic.manifest.json", import.meta.url);
 
-async function readFixture() {
+async function readFixture(fixture = fixturePath, manifest = manifestPath) {
   const [fixtureBytes, manifestText] = await Promise.all([
-    readFile(fixturePath),
-    readFile(manifestPath, "utf8")
+    readFile(fixture),
+    readFile(manifest, "utf8")
   ]);
   return {
     fixtureBytes,
@@ -59,4 +61,18 @@ test("share fixture validator requires human-reviewed source evidence for live a
   assert.equal(report.liveAcceptancePassed, false);
   assert.ok(report.issues.some((issue) => issue.code === "LIVE_CAPTURE_DATE_MISSING"));
   assert.ok(report.issues.some((issue) => issue.code === "LIVE_MANUAL_CHECK_MISSING"));
+});
+
+test("share fixture validator recognizes the documented synthetic mobile 503 error shape", async () => {
+  const report = validateShareFixture(await readFixture(errorFixturePath, errorManifestPath));
+
+  assert.equal(report.ok, true, JSON.stringify(report.issues));
+  assert.equal(report.classification, "synthetic");
+  assert.equal(report.detectedProtocol, "web-mobile-data-v2-error");
+  assert.equal(report.actual.outcome, "expected-error");
+  assert.equal(report.actual.errorCode, "UPSTREAM_UNAVAILABLE");
+  assert.equal(report.actual.responseStatus, 503);
+  assert.equal(report.actual.failedEntityStatus, 503);
+  assert.equal(report.printHandoff.notApplicable, true);
+  assert.equal(report.liveAcceptancePassed, false);
 });

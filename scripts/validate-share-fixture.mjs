@@ -8,9 +8,10 @@ import { preparePrintPayload } from "../src/lib/pdf/print-job.ts";
 
 const MAX_FIXTURE_BYTES = 8_000_000;
 const REDACTED_SHARE_URL = "https://chatgpt.com/share/00000000-0000-4000-8000-000000000003";
-const CLASSIFICATIONS = new Set(["synthetic", "sanitized-live-share"]);
+const CLASSIFICATIONS = new Set(["synthetic", "sanitized-live-share", "sanitized-live-error"]);
 const PROTOCOLS = new Set([
   "web-mobile-data-v2",
+  "web-mobile-data-v2-error",
   "react-router-turbo-stream",
   "next-data",
   "dom-capture",
@@ -29,20 +30,30 @@ function addIssue(issues, code, message) {
   issues.push({ code, message });
 }
 
-function detectShareProtocol(html) {
+function readMobilePayload(html) {
   const scripts = html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi);
   for (const match of scripts) {
-    if (/\bid\s*=\s*["']__WEB_MOBILE_DATA__["']/i.test(match[1])) {
-      try {
-        const payload = JSON.parse(match[2]);
-        return payload?.conversationSourceProtocol === "2" || payload?.conversationSourceProtocol === 2
-          ? "web-mobile-data-v2"
-          : "web-mobile-data-unsupported";
-      } catch {
-        return "web-mobile-data-malformed";
-      }
+    if (!/\bid\s*=\s*["']__WEB_MOBILE_DATA__["']/i.test(match[1])) continue;
+    try {
+      return JSON.parse(match[2]);
+    } catch {
+      return null;
     }
   }
+  return null;
+}
+
+function detectShareProtocol(html) {
+  const mobile = readMobilePayload(html);
+  if (mobile) {
+    if (mobile.conversationSourceProtocol !== "2" && mobile.conversationSourceProtocol !== 2) {
+      return "web-mobile-data-unsupported";
+    }
+    if (mobile.kind === "not_found") return "web-mobile-data-v2-error";
+    if (mobile.kind === "conversation") return "web-mobile-data-v2";
+    return "web-mobile-data-unsupported";
+  }
+  if (/id\s*=\s*["']__WEB_MOBILE_DATA__["']/i.test(html)) return "web-mobile-data-malformed";
   if (/name\s*=\s*["']chatpdf-capture-diagnostics["']/i.test(html)) return "dom-capture";
   if (/streamController\.enqueue\s*\(/.test(html)) return "react-router-turbo-stream";
   if (/\bid\s*=\s*["']__NEXT_DATA__["']/i.test(html)) return "next-data";
@@ -55,7 +66,7 @@ function textDigest(value) {
 
 function liveEvidenceIssues(manifest, fixtureDigest) {
   const issues = [];
-  if (manifest.classification !== "sanitized-live-share") return issues;
+  if (!["sanitized-live-share", "sanitized-live-error"].includes(manifest.classification)) return issues;
 
   const evidence = isRecord(manifest.sourceEvidence) ? manifest.sourceEvidence : {};
   if (typeof evidence.capturedAt !== "string" || !Number.isFinite(Date.parse(evidence.capturedAt))) {
@@ -68,6 +79,21 @@ function liveEvidenceIssues(manifest, fixtureDigest) {
     addIssue(issues, "LIVE_FIXTURE_DIGEST_REQUIRED", "A live fixture must pin fixtureSha256 to the exact sanitized HTML bytes.");
   }
 
+  if (manifest.classification === "sanitized-live-error") {
+    if (!Number.isInteger(evidence.responseStatus) || evidence.responseStatus < 100 || evidence.responseStatus > 599
+      || evidence.responseStatus !== manifest.expected?.responseStatus) {
+      addIssue(issues, "LIVE_RESPONSE_STATUS_MISMATCH", "The live error fixture must record the observed HTTP response status and match expected.responseStatus.");
+    }
+    const checks = isRecord(evidence.manualChecks) ? evidence.manualChecks : {};
+    if (checks.responseStatusAndShape !== true) {
+      addIssue(issues, "LIVE_MANUAL_CHECK_MISSING", "A live error fixture requires manualChecks.responseStatusAndShape=true after checking DevTools and the sanitized payload.");
+    }
+    return issues;
+  }
+
+  if (!Number.isInteger(evidence.responseStatus) || evidence.responseStatus < 200 || evidence.responseStatus >= 300) {
+    addIssue(issues, "LIVE_RESPONSE_STATUS_MISMATCH", "A successful live share fixture requires a successful 2xx sourceEvidence.responseStatus.");
+  }
   const checks = isRecord(evidence.manualChecks) ? evidence.manualChecks : {};
   for (const key of ["messageCountAndOrder", "previewReviewed", "pdfReviewed"]) {
     if (checks[key] !== true) {
@@ -75,6 +101,58 @@ function liveEvidenceIssues(manifest, fixtureDigest) {
     }
   }
   return issues;
+}
+
+function validateErrorFixture({ html, manifest, fixtureDigest, detectedProtocol, issues }) {
+  const expected = manifest.expected;
+  if (typeof expected.errorCode !== "string" || !expected.errorCode.trim()
+    || !Number.isInteger(expected.responseStatus) || expected.responseStatus < 100 || expected.responseStatus > 599) {
+    addIssue(issues, "INVALID_ERROR_EXPECTATIONS", "An error fixture requires expected.errorCode and an observed HTTP expected.responseStatus.");
+  }
+
+  const mobile = readMobilePayload(html);
+  if (manifest.sourceProtocol === "web-mobile-data-v2-error") {
+    const failedStatus = mobile?.failedEntity?.status;
+    if (!Number.isInteger(failedStatus)) {
+      addIssue(issues, "MOBILE_ERROR_STATUS_MISSING", "The mobile not_found fixture must preserve failedEntity.status.");
+    }
+    if (Number.isInteger(expected.failedEntityStatus) && failedStatus !== expected.failedEntityStatus) {
+      addIssue(issues, "FAILED_ENTITY_STATUS_MISMATCH", "The preserved failedEntity.status differs from the manifest.");
+    }
+  }
+
+  let actualErrorCode = null;
+  try {
+    extractSharedConversation(html, REDACTED_SHARE_URL);
+    addIssue(issues, "EXPECTED_ERROR_NOT_REPRODUCED", "The fixture imported successfully, but its manifest expects an import failure.");
+  } catch (error) {
+    actualErrorCode = typeof error?.code === "string" ? error.code : "EXTRACTION_FAILED";
+    if (actualErrorCode !== expected.errorCode) {
+      addIssue(issues, "ERROR_CODE_MISMATCH", "The actual importer error code differs from expected.errorCode.");
+    }
+  }
+
+  const evidenceIssues = liveEvidenceIssues(manifest, fixtureDigest);
+  issues.push(...evidenceIssues);
+  const liveAcceptancePassed = manifest.classification === "sanitized-live-error"
+    && evidenceIssues.length === 0
+    && issues.length === 0;
+
+  return {
+    ok: issues.length === 0,
+    classification: manifest.classification,
+    detectedProtocol,
+    fixtureSha256: fixtureDigest,
+    actual: {
+      outcome: "expected-error",
+      errorCode: actualErrorCode,
+      responseStatus: expected.responseStatus,
+      failedEntityStatus: mobile?.failedEntity?.status ?? null
+    },
+    printHandoff: { passed: false, notApplicable: true },
+    liveAcceptancePassed,
+    issues
+  };
 }
 
 export function validateShareFixture({ html, fixtureBytes = Buffer.from(html, "utf8"), manifest }) {
@@ -86,7 +164,7 @@ export function validateShareFixture({ html, fixtureBytes = Buffer.from(html, "u
     addIssue(issues, "INVALID_MANIFEST", "Expected a fixture manifest with schemaVersion 1.");
   } else {
     if (!CLASSIFICATIONS.has(manifest.classification)) {
-      addIssue(issues, "INVALID_CLASSIFICATION", "classification must be synthetic or sanitized-live-share.");
+      addIssue(issues, "INVALID_CLASSIFICATION", "classification must be synthetic, sanitized-live-share, or sanitized-live-error.");
     }
     if (!PROTOCOLS.has(manifest.sourceProtocol)) {
       addIssue(issues, "INVALID_SOURCE_PROTOCOL", "sourceProtocol must identify a supported capture format.");
@@ -102,13 +180,18 @@ export function validateShareFixture({ html, fixtureBytes = Buffer.from(html, "u
   }
 
   const expected = isRecord(manifest?.expected) ? manifest.expected : null;
-  if (!expected || !Number.isSafeInteger(expected.messageCount) || expected.messageCount < 1
+  const errorExpectation = Boolean(expected && typeof expected.errorCode === "string");
+  if (errorExpectation) {
+    if (!Number.isInteger(expected.responseStatus) || expected.responseStatus < 100 || expected.responseStatus > 599) {
+      addIssue(issues, "INVALID_ERROR_EXPECTATIONS", "Error expectations require a numeric responseStatus between 100 and 599.");
+    }
+  } else if (!expected || !Number.isSafeInteger(expected.messageCount) || expected.messageCount < 1
     || !Array.isArray(expected.messages) || expected.messages.length !== expected.messageCount) {
     addIssue(issues, "INVALID_EXPECTATIONS", "expected must contain a positive messageCount and an ordered messages array of the same length.");
   }
 
   const structuralFailure = issues.some((issue) =>
-    ["INVALID_MANIFEST", "INVALID_CLASSIFICATION", "INVALID_SOURCE_PROTOCOL", "INVALID_EXPECTATIONS"].includes(issue.code)
+    ["INVALID_MANIFEST", "INVALID_CLASSIFICATION", "INVALID_SOURCE_PROTOCOL", "INVALID_EXPECTATIONS", "INVALID_ERROR_EXPECTATIONS"].includes(issue.code)
   );
   if (structuralFailure) {
     return {
@@ -121,6 +204,10 @@ export function validateShareFixture({ html, fixtureBytes = Buffer.from(html, "u
       liveAcceptancePassed: false,
       issues
     };
+  }
+
+  if (errorExpectation) {
+    return validateErrorFixture({ html, manifest, fixtureDigest, detectedProtocol, issues });
   }
 
   let imported;
@@ -287,7 +374,7 @@ async function main() {
     report.ok = false;
     report.issues.push({
       code: "LIVE_FIXTURE_REQUIRED",
-      message: "A synthetic fixture is a regression test, not live-source acceptance. Supply a sanitized current share capture and a manually checked manifest."
+      message: "A synthetic fixture is a regression test, not live-source acceptance. Supply a sanitized current capture and complete the required human source/preview/PDF or error-response checks."
     });
   }
 
