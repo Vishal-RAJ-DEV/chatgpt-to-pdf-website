@@ -13,10 +13,6 @@ const ID_KEYS = new Set([
   "id", "message_id", "conversation_id", "share_id", "user_id", "account_id",
   "parent", "current_node", "root", "node_id", "turn_id", "asset_id"
 ]);
-const SAFE_CHANNELS = new Set([
-  "analysis", "final", "commentary", "summary", "justify", "confidence",
-  "complete", "notification", "delegate_summary", "juicepred", "safety"
-]);
 const SAFE_ROLES = new Set(["user", "assistant", "system", "developer", "tool"]);
 const SAFE_CONTENT_TYPES = new Set([
   "text", "code", "image", "video", "audio", "file", "multimodal_text",
