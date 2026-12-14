@@ -131,7 +131,7 @@ test("disabled server retrieval is explicit and routes users to browser-local ca
 
   await expect(page.getByRole("alert").getByText("Server retrieval is disabled", { exact: true })).toBeVisible();
   await expect(page.getByText("Capture the open conversation (without a server)", { exact: true })).toBeVisible();
-  await expect(page.getByText("Nothing is fetched from ChatGPT by this website's server.")).toHaveCount(0);
+  await expect(page.getByText("Nothing is fetched from ChatGPT by this website's server.", { exact: false })).toBeVisible();
 });
 
 test("invalid share URLs show validation guidance instead of an import failure", async ({ page }) => {
