@@ -34,6 +34,19 @@ Imported messages are converted into the website's normalized `ConversationData`
 
 The full current ChatGPT mobile message schema is not an official stable API and has not yet been confirmed with a complete sanitized live fixture. This parser therefore supports known, tested forms and rejects unknown forms explicitly.
 
+
+## Phase 3 acceptance and parity checks
+
+Phase 3 adds a manifest-driven fixture validator and a browser test that carries a local share-page HTML file through the website import UI, print preview, and generated PDF. It checks ordered roles/IDs, content markers and rich-block types, then verifies that the print handoff and PDF retain the message sequence. The committed sample is explicitly synthetic; a sanitized current share capture is still required before claiming live compatibility. See [Phase 3 import-to-print parity](docs/PHASE_3_IMPORT_PRINT_PARITY.md).
+
+Run the fixture check with:
+
+~~~bash
+npm run validate:share-fixture -- tests/fixtures/share-mobile-v2.synthetic.html tests/fixtures/share-mobile-v2.synthetic.manifest.json
+~~~
+
+Add --require-live to a sanitized-capture run to enforce the live-evidence gate.
+
 ## PDF output
 
 The PDF renderer is kept separate from ChatGPT-specific ingestion. It renders normalized conversation content such as:

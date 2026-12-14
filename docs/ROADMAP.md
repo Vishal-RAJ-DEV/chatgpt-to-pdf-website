@@ -26,3 +26,9 @@ The owner advances the project **one chunk at a time** by saying "next." Work on
 ## Fidelity standard
 
 Preserve selectable text, code, links, lists, tables, mathematical structure, images, readable diagrams, style accents and honest completeness warnings **when the supplied input actually contains sufficient information**. A website cannot read the currently authenticated DOM of an unrelated ChatGPT tab.
+
+
+## Shared-link follow-up — Phase 3
+
+The Phase 1 ingestion adapters and Phase 2 bounded bookmarklet collector are complete. Phase 3 adds a manifest-based fixture validator and a Chromium import-to-print/PDF parity test. The currently checked-in protocol-2 sample is synthetic, not a live capture. A sanitized current share fixture and manual transcript/preview/PDF comparison remain required before live-share compatibility can be called verified. See PHASE_3_IMPORT_PRINT_PARITY.md.
+

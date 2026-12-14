@@ -36,6 +36,19 @@ Implemented on branch `feat/phase-2-long-thread-capture`:
 
 The complete Phase 2 behavior and its limits are documented in [Phase 2 long-thread capture](PHASE_2_FULL_CAPTURE.md).
 
+
+## Phase 3: import-to-print parity acceptance
+
+Implemented on branch feat/phase-3-import-print-parity:
+
+- add a manifest-driven validator for fixture classification, detected source protocol, expected message count/order/roles/IDs, content markers/digests, and rich-block types;
+- validate the print-job normalization boundary to ensure it preserves the normalized transcript;
+- add a clearly labelled synthetic protocol-2 fixture and regression tests for repeated messages, ordering, and integrity mismatches;
+- add a Playwright import-to-PDF test through the website's local HTML file-import UI;
+- document the sanitized-live-fixture contract and a --require-live gate.
+
+This phase establishes reproducible integration evidence. It does not claim live compatibility because no complete sanitized current ChatGPT share HTML was available in the repository during implementation.
+
 ## Not yet production-certified
 
 - The complete mobile message schema is not confirmed by a sanitized real ChatGPT response fixture.

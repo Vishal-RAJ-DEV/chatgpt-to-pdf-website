@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "classification": "synthetic",
+  "sourceProtocol": "web-mobile-data-v2",
+  "expected": {
+    "title": "Phase 3 synthetic mobile fixture",
+    "messageCount": 4,
+    "messages": [
+      {
+        "id": "user-001",
+        "role": "user",
+        "textIncludes": ["DUPLICATE_PROMPT_MARKER"]
+      },
+      {
+        "id": "user-002",
+        "role": "user",
+        "textIncludes": ["DUPLICATE_PROMPT_MARKER"]
+      },
+      {
+        "id": "assistant-003",
+        "role": "assistant",
+        "textIncludes": ["ASSISTANT_START_MARKER", "LIST_ALPHA", "parityCheck"],
+        "requiredBlockTypes": ["code", "unordered-list"]
+      },
+      {
+        "id": "assistant-004",
+        "role": "assistant",
+        "textIncludes": ["FINAL_PDF_MARKER_004"]
+      }
+    ]
+  }
+}
