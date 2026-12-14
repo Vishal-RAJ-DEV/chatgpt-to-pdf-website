@@ -16,7 +16,7 @@ The recommended flow is user-initiated and browser-local:
 
 The bookmarklet prefers the embedded `#__WEB_MOBILE_DATA__` conversation payload when available. Otherwise it runs a bounded browser-local long-thread collector: overlapping scroll windows, DOM-mutation settling, stable message identities, continuity and ordinal-gap checks, beginning/tail verification, cancellation, and scroll-position restoration. Captures that cannot satisfy the completeness checks remain visibly marked as partial. See [Phase 2 long-thread capture](docs/PHASE_2_FULL_CAPTURE.md).
 
-**Server-side share retrieval is disabled by default.** The API validates links without fetching them. A remote-fetch helper remains behind `SHARED_LINK_SERVER_FETCH_ENABLED=true` for controlled testing or a hosting provider that has explicitly permitted this use. Do not enable that feature on Vercel without resolving its Acceptable Use Policy restrictions on scraping/proxying.
+**Server-side share retrieval is disabled by default and blocked on Vercel deployments, even when the opt-in environment flag is set.** The API still validates public-share URL syntax. Outside Vercel, the optional remote-fetch helper is available only for controlled testing or a hosting provider whose policy has been explicitly checked. Prefer local capture and ChatGPT's own data export.
 
 No ChatGPT cookies, passwords, or session tokens are requested or forwarded. The bookmarklet does not fetch remote content or send conversation data to the website server.
 
@@ -34,22 +34,25 @@ Imported messages are converted into the website's normalized `ConversationData`
 
 The full current ChatGPT mobile message schema is not an official stable API and has not yet been confirmed with a complete sanitized live fixture. This parser therefore supports known, tested forms and rejects unknown forms explicitly.
 
-
 ## Phase 3 acceptance and parity checks
 
 Phase 3 adds a manifest-driven fixture validator and a browser test that carries a local share-page HTML file through the website import UI, print preview, and generated PDF. It checks ordered roles/IDs, content markers and rich-block types, then verifies that the print handoff and PDF retain the message sequence. The committed sample is explicitly synthetic; a sanitized current share capture is still required before claiming live compatibility. See [Phase 3 import-to-print parity](docs/PHASE_3_IMPORT_PRINT_PARITY.md).
 
 Run the fixture check with:
 
-~~~bash
+```bash
 npm run validate:share-fixture -- tests/fixtures/share-mobile-v2.synthetic.html tests/fixtures/share-mobile-v2.synthetic.manifest.json
-~~~
+```
 
-Add --require-live to a sanitized-capture run to enforce the live-evidence gate.
+Add `--require-live` to a sanitized-capture run to enforce the live-evidence gate.
 
 ## Phase 4 failure handling
 
 Shared-link and local-capture errors are presented by type, not collapsed into a generic import failure. Upstream outages/timeouts, missing shares, blocked requests, unsupported formats, malformed payloads, size limits, invalid links, and disabled server retrieval each show a different explanation and next step. A manual retry is offered only for transient failures. See [Phase 4 typed import failures](docs/PHASE_4_IMPORT_FAILURE_GUIDANCE.md).
+
+## Phase 5 hosting-policy guard
+
+A fail-closed runtime check blocks server-side ChatGPT share retrieval whenever Vercel system environment markers are present. This remains true even when `SHARED_LINK_SERVER_FETCH_ENABLED=true` is configured. The inspection endpoint reports the blocked reason. Browser-local capture, uploaded HTML and ChatGPT JSON export are unaffected. See [Phase 5 hosting-policy guard](docs/PHASE_5_HOSTING_POLICY_GUARD.md).
 
 ## PDF output
 
@@ -67,7 +70,7 @@ The website opens a same-origin print page and invokes the browser print dialog.
 
 The working reference implementation is [FINAL-chatgpt-to-pdf-version](https://github.com/Vishal-RAJ-DEV/FINAL-chatgpt-to-pdf-version).
 
-The extension can inspect the active ChatGPT tab DOM, use semantic selectors, detect streaming, and scroll through virtualized history with overlapping captures, mutation waits, stable message identities, continuity checks and scroll restoration. The website cannot access the user's active tab from its server. Its user-initiated bookmarklet now ports a bounded version of that collection strategy for public share pages. It remains deliberately conservative: unknown identities, unresolved gaps, timeouts and cancellations are reported as partial rather than certified complete.
+The extension can inspect the active ChatGPT tab DOM, use semantic selectors, detect streaming, and scroll through virtualized history with overlapping captures, mutation waits, stable message identities, continuity checks and scroll restoration. The website cannot access the user's active tab from its server. Its user-initiated bookmarklet ports a bounded version of that collection strategy for public share pages. It remains deliberately conservative: unknown identities, unresolved gaps, timeouts and cancellations are reported as partial rather than certified complete.
 
 The website reuses the extension's provider-neutral conversation model and semantic PDF-rendering approach where practical. The renderer is not the primary cause of shared-link retrieval failures.
 
@@ -104,13 +107,13 @@ npm run test:browser
 
 - `/` — landing page and conversation import workflows.
 - `/api/health` — service health.
-- `/api/shared-link/inspect` — strict public-share URL validation; remote retrieval stays disabled unless explicitly configured.
+- `/api/shared-link/inspect` — strict public-share URL validation; remote retrieval stays disabled unless explicitly configured off Vercel.
 - `/print` — isolated browser-side printable document.
 - `/privacy` — privacy notes.
 
 ## Deployment
 
-The repository includes Next.js/Vercel configuration, but a green build is not deployment approval. In particular, server-side ChatGPT share retrieval must remain disabled on Vercel unless the hosting provider confirms the use is permitted. Prefer local capture and official user exports.
+The repository includes Next.js/Vercel configuration, but a green build is not deployment approval. On Vercel, server-side ChatGPT share retrieval is blocked by the application regardless of its environment flag. Prefer local capture and official user exports.
 
 ## License
 
