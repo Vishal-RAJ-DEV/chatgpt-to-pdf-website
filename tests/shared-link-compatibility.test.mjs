@@ -222,8 +222,10 @@ test("full browser-capture diagnostics mark only verified stable histories compl
   const diagnostics = {
     state: "complete",
     collectedMessages: 2,
+    uniqueParsedMessages: 2,
     iterations: 18,
     elapsedMs: 4200,
+    noProgressPasses: 0,
     topStabilityPasses: 3,
     tailStabilityPasses: 2,
     verifiedBeginning: true,
