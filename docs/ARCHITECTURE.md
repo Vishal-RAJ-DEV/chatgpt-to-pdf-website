@@ -14,7 +14,8 @@ User opens a ChatGPT share in their browser
     +-- User activates the capture bookmarklet
     |      |
     |      +-- embedded __WEB_MOBILE_DATA__ payload, when available
-    |      +-- otherwise currently mounted role-marked DOM (possibly partial)
+    |      +-- otherwise bounded long-thread DOM collector
+    |             overlap / settle / identity / continuity / top-tail verification
     |
     v
 Clipboard HTML snapshot
@@ -56,17 +57,17 @@ The complete message schema for the reported mobile payload is not yet confirmed
 
 The working extension repository remains a reference for semantic selectors, the normalized message model, code/math/media parsing, and print rendering.
 
-The extension's `chatgptCollector.ts` additionally has capabilities that are not available to a server fetcher or a one-shot bookmarklet:
+The extension's `chatgptCollector.ts` is the reference implementation for the website's bounded bookmarklet collector. The website port now supports these user-initiated browser behaviors:
 
-- controlled scrolling through virtualized history;
-- overlapping viewport captures;
+- controlled upward scrolling through virtualized history;
+- overlapping viewport captures and stable order merging;
 - mutation waits and lazy hydration refresh;
-- stable message identity and ordering;
-- continuity / missing-ordinal checks;
-- beginning and tail verification;
-- scroll position restoration.
+- stable message identity and role-scoped group keys;
+- continuity / missing-ordinal checks and smaller recovery steps after a suspected gap;
+- two-pass tail verification and three-pass beginning verification;
+- progress / cancellation, bounded work, and scroll-position restoration.
 
-Do not claim that a DOM-only bookmarklet snapshot verifies the full history. That path must remain visibly labelled as potentially partial.
+The website implementation is not a byte-for-byte copy of extension code and does not make remote requests. A DOM capture is marked complete only when its diagnostics and parsed message count agree, strong identities remain stable, both ends are verified, and no gaps remain. Otherwise it is visibly marked partial. See `docs/PHASE_2_FULL_CAPTURE.md`.
 
 ## Server retrieval policy
 

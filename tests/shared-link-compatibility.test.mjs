@@ -216,3 +216,98 @@ test("Turbo Stream deferred promise lines resolve their flattened graph", () => 
   assert.equal(result.conversation.messageCount, 2);
   assert.deepEqual(result.conversation.messages.map(item => item.plainText), ["Deferred question.", "Deferred answer."]);
 });
+
+
+test("full browser-capture diagnostics mark only verified stable histories complete", () => {
+  const diagnostics = {
+    state: "complete",
+    collectedMessages: 2,
+    uniqueParsedMessages: 2,
+    iterations: 18,
+    elapsedMs: 4200,
+    noProgressPasses: 0,
+    topStabilityPasses: 3,
+    tailStabilityPasses: 2,
+    verifiedBeginning: true,
+    verifiedEnd: true,
+    continuityVerified: true,
+    beginningEvidence: "turn-ordinal",
+    gapsDetected: 0,
+    gapsRecovered: 0,
+    unresolvedGaps: 0,
+  };
+  const html = "<!doctype html><html><head><title>Verified virtual thread</title>"
+    + "<meta name='chatpdf-capture-source' content='" + url + "'>"
+    + "<meta name='chatpdf-capture-diagnostics' content='" + encodeURIComponent(JSON.stringify(diagnostics)) + "'>"
+    + "</head><body><main>"
+    + '<article data-message-author-role="user" data-message-id="user:u-0" data-testid="conversation-turn-0"><p>Question</p></article>'
+    + '<article data-message-author-role="assistant" data-message-id="assistant:a-1" data-testid="conversation-turn-1"><p>Answer</p></article>'
+    + "</main></body></html>";
+
+  const result = extractSharedConversation(html, url);
+  assert.equal(result.conversation.completeness.state, "complete");
+  assert.equal(result.conversation.possiblyPartial, false);
+  assert.equal(result.conversation.completeness.verifiedBeginning, true);
+  assert.equal(result.conversation.completeness.verifiedEnd, true);
+  assert.equal(result.conversation.completeness.continuityVerified, true);
+  assert.ok(result.warnings.some(warning => /stable beginning and end/.test(warning)));
+  assert.doesNotMatch(result.warnings.join(" "), /Static HTML snapshot only/);
+});
+
+test("count mismatches and cancelled full captures are explicitly downgraded to partial", () => {
+  const diagnostics = {
+    state: "known-partial",
+    reason: "user-cancelled",
+    collectedMessages: 3,
+    verifiedBeginning: false,
+    verifiedEnd: true,
+    continuityVerified: true,
+    unresolvedGaps: 0,
+  };
+  const html = "<!doctype html><html><head><title>Cancelled capture</title>"
+    + "<meta name='chatpdf-capture-source' content='" + url + "'>"
+    + "<meta name='chatpdf-capture-diagnostics' content='" + encodeURIComponent(JSON.stringify(diagnostics)) + "'>"
+    + "</head><body><main>"
+    + '<article data-message-author-role="user" data-message-id="user:u-0"><p>One</p></article>'
+    + '<article data-message-author-role="assistant" data-message-id="assistant:a-1"><p>Two</p></article>'
+    + "</main></body></html>";
+
+  const result = extractSharedConversation(html, url);
+  assert.equal(result.conversation.completeness.state, "known-partial");
+  assert.equal(result.conversation.completeness.reason, "user-cancelled");
+  assert.equal(result.conversation.possiblyPartial, true);
+  assert.ok(result.warnings.some(warning => /partial \(user-cancelled\)/.test(warning)));
+  assert.ok(result.warnings.some(warning => /counts did not match/.test(warning)));
+});
+
+
+test("complete labels are rejected when stable-pass or unique-message evidence is missing", () => {
+  const diagnostics = {
+    state: "complete",
+    collectedMessages: 2,
+    uniqueParsedMessages: 2,
+    iterations: 12,
+    topStabilityPasses: 1,
+    tailStabilityPasses: 2,
+    verifiedBeginning: true,
+    verifiedEnd: true,
+    continuityVerified: true,
+    gapsDetected: 0,
+    gapsRecovered: 0,
+    unresolvedGaps: 0,
+    noProgressPasses: 0,
+  };
+  const html = "<!doctype html><html><head><title>Insufficient diagnostics</title>"
+    + "<meta name='chatpdf-capture-source' content='" + url + "'>"
+    + "<meta name='chatpdf-capture-diagnostics' content='" + encodeURIComponent(JSON.stringify(diagnostics)) + "'>"
+    + "</head><body><main>"
+    + '<article data-message-author-role="user" data-message-id="user:u-0"><p>Question</p></article>'
+    + '<article data-message-author-role="assistant" data-message-id="assistant:a-1"><p>Answer</p></article>'
+    + "</main></body></html>";
+
+  const result = extractSharedConversation(html, url);
+  assert.equal(result.conversation.completeness.state, "known-partial");
+  assert.equal(result.conversation.possiblyPartial, true);
+  assert.equal(result.conversation.completeness.verifiedBeginning, false);
+  assert.ok(result.warnings.some(warning => /partial/.test(warning)));
+});

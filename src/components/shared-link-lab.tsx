@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { CAPTURE_HELP, CHATGPT_CAPTURE_BOOKMARKLET } from "@/lib/extractors/shared-page-bookmarklet";
 import { PdfExportControls } from "@/components/pdf-export-controls";
-import { inspectUserProvidedSharedHtml, type HtmlProbeResult } from "@/lib/extractors/shared-page-probe";
+import type { HtmlProbeResult } from "@/lib/extractors/shared-page-probe";
 import { extractSharedConversation } from "@/lib/extractors/shared-page-import";
 import type { ConversationData } from "@/lib/conversation/conversation";
 import { parseConversationData } from "@/lib/conversation/validation";
@@ -75,13 +75,16 @@ export function SharedLinkLab() {
       const capturedSource = /<meta\s+name=['"]chatpdf-capture-source['"]\s+content=['"]([^'"]+)['"]/i.exec(sample)?.[1];
       const sourceUrl = linkResult?.ok ? linkResult.canonicalUrl : capturedSource || "https://chatgpt.com/";
       const imported = extractSharedConversation(sample, sourceUrl);
-      const pageProbe = inspectUserProvidedSharedHtml(sample);
       setExtraction(imported);
       setProbe({
-        ...pageProbe,
         kind: "payload-imported",
         title: imported.conversation.title,
         messages: imported.conversation.messages.map(message => ({ role: message.role, text: message.plainText })),
+        signals: {
+          reactFlight: sample.includes("streamController.enqueue"),
+          nextData: sample.includes("__NEXT_DATA__"),
+          roleMarkers: imported.conversation.messageCount,
+        },
         warnings: imported.warnings,
       });
     } catch (error) {
@@ -98,26 +101,49 @@ export function SharedLinkLab() {
     }
   }
 
+  function validateCaptureSource(captured: string) {
+    if (captured.length > 8_000_000) throw new Error("Captured HTML exceeds the 8 MB limit.");
+    const source = /<meta\s+name=['"]chatpdf-capture-source['"]\s+content=['"]([^'"]+)['"]/i.exec(captured)?.[1];
+    const normalizedSource = source ? source.replace(/\/$/, "").toLowerCase() : "";
+    if (!linkResult?.ok || normalizedSource !== linkResult.canonicalUrl.toLowerCase()) {
+      throw new Error("This capture is not from the shared link you validated. Open that link and capture it again.");
+    }
+  }
+
+  function importCapturedHtml(captured: string) {
+    if (!captured.trim().startsWith("<!doctype html") && !captured.trim().startsWith("<html")) {
+      throw new Error("The selected content is not a captured HTML document.");
+    }
+    validateCaptureSource(captured);
+    setHtml(captured);
+    if (advancedRef.current) advancedRef.current.open = true;
+    inspectHtml(captured);
+    setCaptureNotice("Captured HTML imported locally. Review the completeness status and extraction warnings before saving your PDF.");
+  }
+
   async function importCapturedConversation() {
     setCaptureNotice("");
     try {
       if (!navigator.clipboard?.readText) throw new Error("This browser does not support reading the clipboard.");
-      const captured = await navigator.clipboard.readText();
-      if (!captured.trim().startsWith("<!doctype html") && !captured.trim().startsWith("<html")) {
-        throw new Error("Clipboard does not contain captured HTML. First run the bookmarklet on the ChatGPT shared page.");
-      }
-      if (captured.length > 8_000_000) throw new Error("Captured HTML exceeds the 8 MB limit.");
-      const source = /<meta\s+name=['"]chatpdf-capture-source['"]\s+content=['"]([^'"]+)['"]/i.exec(captured)?.[1];
-      const normalizedSource = source ? source.replace(/\/$/, "").toLowerCase() : "";
-      if (!linkResult?.ok || normalizedSource !== linkResult.canonicalUrl.toLowerCase()) {
-        throw new Error("Clipboard capture is not from the shared link you validated. Open that link and run the bookmarklet there.");
-      }
-      setHtml(captured);
-      if (advancedRef.current) advancedRef.current.open = true;
-      inspectHtml(captured);
-      setCaptureNotice("Captured HTML imported locally. Review the messages and extraction warnings before saving your PDF.");
+      importCapturedHtml(await navigator.clipboard.readText());
     } catch (error) {
-      setCaptureNotice((error instanceof Error ? error.message : "Could not read the clipboard") + " " + CAPTURE_HELP);
+      setCaptureNotice(
+        (error instanceof Error ? error.message : "Could not read the clipboard")
+        + " " + CAPTURE_HELP,
+      );
+    }
+  }
+
+  async function importCapturedFile(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    setCaptureNotice("");
+    try {
+      if (file.size > 8_000_000) throw new Error("Captured HTML exceeds the 8 MB limit.");
+      importCapturedHtml(await file.text());
+    } catch (error) {
+      setCaptureNotice(error instanceof Error ? error.message : "Could not import the captured HTML file.");
     }
   }
 
@@ -166,6 +192,7 @@ export function SharedLinkLab() {
             <div className="mt-5 rounded-xl border border-[#dce7dc] bg-white p-4 text-sm text-[#244735]">
               <h3 className="font-bold">{linkResult.conversation.title}</h3>
               <p className="mt-2 text-xs">{linkResult.conversation.messageCount} messages imported · review before saving</p>
+              <p className="mt-1 text-xs font-semibold">Completeness: {linkResult.conversation.completeness.state.replaceAll("-", " ")}</p>
               <div className="mt-3 max-h-80 space-y-3 overflow-auto">
                 {linkResult.conversation.messages.map(message => (
                   <article key={message.id} className="rounded-lg border border-[#e3ebe3] p-3">
@@ -182,11 +209,11 @@ export function SharedLinkLab() {
           {linkResult?.ok && !linkResult.conversionReady && (
             <div className="mt-5 rounded-xl border border-[#dce7dc] bg-white p-4 text-[13px] leading-6 text-[#476651]">
               <p className="font-bold text-[#244735]">Capture the open conversation (without a server)</p>
-              <p className="mt-1">Set up the capture bookmark once, then use it while viewing the shared conversation. When ChatGPT provides an embedded transcript payload, the bookmarklet copies that data; otherwise it captures the currently mounted DOM.</p>
+              <p className="mt-1">Set up the capture bookmark once, then use it while viewing the shared conversation. When an embedded transcript is unavailable, the bookmarklet scans older and newer virtualized turns with overlapping scroll windows, waits for lazy content, verifies continuity and restores your original scroll position. A status panel shows progress and lets you cancel.</p>
               <ol className="mt-3 list-decimal space-y-1 pl-5">
                 <li>Drag <strong>Capture ChatGPT</strong> below onto your browser bookmarks bar, or copy its code into a new bookmark URL.</li>
-                <li>Open the shared link above. After it loads, click the Capture ChatGPT bookmark.</li>
-                <li>Return here and select <strong>Import captured conversation</strong>. Review the PDF preview and save it.</li>
+                <li>Open the shared link above. After it loads, click the Capture ChatGPT bookmark and let the scan finish. You can cancel it, but a cancelled capture is marked partial.</li>
+                <li>On the ChatGPT page, click <strong>Copy captured HTML</strong> in the capture panel. Then return here and select <strong>Import captured conversation</strong>.</li>
               </ol>
               <div className="mt-4 flex flex-wrap gap-2">
                 <a ref={bookmarkletRef} href="#" onClick={(event) => event.preventDefault()}
@@ -204,7 +231,10 @@ export function SharedLinkLab() {
                 </button>
               </div>
               {captureNotice && <p role="status" className="mt-3 text-xs text-[#476651]">{captureNotice}</p>}
-              <p className="mt-3 text-xs text-[#827d5d]">An embedded transcript payload is preferred when available. DOM-only captures can omit older virtualized messages and are marked as possibly partial. Nothing is fetched from ChatGPT by this website&apos;s server unless server retrieval is explicitly enabled on a permitted host.</p>
+              <label htmlFor="captured-html-file" className="mt-4 block text-xs font-semibold text-[#476651]">Clipboard unavailable? Import the downloaded HTML capture</label>
+              <input id="captured-html-file" type="file" accept=".html,text/html" onChange={event => void importCapturedFile(event)}
+                className="mt-2 block w-full text-xs text-[#476651] file:mr-3 file:rounded-lg file:border-0 file:bg-[#e9f5eb] file:px-3 file:py-2 file:text-xs file:font-semibold file:text-[#2a7148]" />
+              <p className="mt-3 text-xs text-[#827d5d]">The collector reports verified completion only when it reaches a stable beginning and end, retains stable message identities, and passes continuity checks. Uncertain captures remain visibly partial. Nothing is fetched from ChatGPT by this website&apos;s server.</p>
             </div>
           )}
 
@@ -230,6 +260,7 @@ export function SharedLinkLab() {
                   <div className="space-y-3 rounded-lg border border-[#d0e5d7] bg-white p-3">
                     <p className="font-bold text-[#2a6543]">Structured conversation extracted (partial snapshot)</p>
                     <p>{extraction.conversation.stats.totalMessages} messages · {extraction.conversation.stats.userMessages} user · {extraction.conversation.stats.assistantMessages} assistant · {extraction.conversation.stats.codeBlocks} code block(s)</p>
+                    <p className="font-semibold">Capture completeness: {extraction.conversation.completeness.state.replaceAll("-", " ")}</p>
                     <p>Rich blocks: {extraction.conversation.messages.reduce((sum, message) => sum + message.blocks.length, 0)} top-level blocks</p>
                     {extraction.conversation.messages.slice(0, 8).map((message) => (
                       <div key={message.id} className="rounded-md border border-[#e3ebe3] bg-[#fbfdfb] p-3">

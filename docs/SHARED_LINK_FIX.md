@@ -6,7 +6,7 @@
 
 1. The user validates a public `https://chatgpt.com/share/<uuid>` URL.
 2. Server-side retrieval is **disabled by default**. The UI offers the user-initiated ChatGPT browser bookmarklet instead.
-3. The bookmarklet prefers an embedded `#__WEB_MOBILE_DATA__` payload when present. If it is absent, the bookmarklet copies the currently mounted message DOM and marks that route as potentially partial.
+3. The bookmarklet prefers an embedded `#__WEB_MOBILE_DATA__` payload when present. Otherwise it runs the Phase 2 bounded long-thread DOM collector, scanning overlapping windows and verifying continuity before reporting completeness.
 4. The website parses the copied HTML locally, converts supported messages into the existing `ConversationData` model, validates the model and reuses the existing preview / print / PDF renderer.
 5. The PDF is produced by the browser's native **Save as PDF** workflow.
 
@@ -70,3 +70,22 @@ No parser change can recover a transcript the upstream service did not return (f
 - server-fetch feature flag defaults to disabled.
 
 These are deterministic fixtures. They do not replace a sanitized capture from a current live share or a manual end-to-end browser acceptance test.
+
+
+## Phase 2 — long-thread browser capture
+
+The initial one-shot DOM fallback has been upgraded. When the embedded transcript is unavailable, `src/lib/extractors/shared-page-capture-script.ts` runs a user-visible collector adapted from the extension's `chatgptCollector.ts`, `chatgptSelectors.ts`, and `chatgptDomUtils.ts`.
+
+It includes:
+- primary semantic selector precedence, with `data-turn` fallback only when primary role markers are absent;
+- stable per-message IDs, role-scoped turn keys, turn IDs and ordinals;
+- overlapping viewport capture and order merging;
+- mutation-observer waits and lazy-content refresh;
+- tail and beginning stability checks;
+- continuity and ordinal-gap detection;
+- rollback and repeated smaller recovery windows after a suspected gap;
+- cancellation, duration/message/byte limits, progress reporting, and original scroll restoration.
+
+The capture writes bounded diagnostics to a local HTML meta tag. The importer accepts `complete` only when the reported count matches the parsed message count, all message identities are strong, top/tail and continuity checks passed, and no unresolved gaps remain. Count mismatches, weak IDs, cancellations, timeouts and unresolved gaps are downgraded to `known-partial`.
+
+See [Phase 2 long-thread capture](PHASE_2_FULL_CAPTURE.md) for the collector and verification contract. This remains a client-side DOM adaptation, not a guarantee that every future ChatGPT renderer can be collected.

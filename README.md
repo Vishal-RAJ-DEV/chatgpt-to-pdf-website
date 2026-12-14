@@ -14,7 +14,7 @@ The recommended flow is user-initiated and browser-local:
 4. Return to the website and choose **Import captured conversation**.
 5. Review the imported messages and warnings, then open the print preview and choose **Save as PDF**.
 
-The bookmarklet prefers the embedded `#__WEB_MOBILE_DATA__` conversation payload when available. If that payload is absent, it captures the currently mounted message DOM. DOM-only capture can be incomplete for long, virtualized conversations; the UI warns about this.
+The bookmarklet prefers the embedded `#__WEB_MOBILE_DATA__` conversation payload when available. Otherwise it runs a bounded browser-local long-thread collector: overlapping scroll windows, DOM-mutation settling, stable message identities, continuity and ordinal-gap checks, beginning/tail verification, cancellation, and scroll-position restoration. Captures that cannot satisfy the completeness checks remain visibly marked as partial. See [Phase 2 long-thread capture](docs/PHASE_2_FULL_CAPTURE.md).
 
 **Server-side share retrieval is disabled by default.** The API validates links without fetching them. A remote-fetch helper remains behind `SHARED_LINK_SERVER_FETCH_ENABLED=true` for controlled testing or a hosting provider that has explicitly permitted this use. Do not enable that feature on Vercel without resolving its Acceptable Use Policy restrictions on scraping/proxying.
 
@@ -50,7 +50,7 @@ The website opens a same-origin print page and invokes the browser print dialog.
 
 The working reference implementation is [FINAL-chatgpt-to-pdf-version](https://github.com/Vishal-RAJ-DEV/FINAL-chatgpt-to-pdf-version).
 
-The extension can inspect the active ChatGPT tab DOM, use semantic selectors, detect streaming, and scroll through virtualized history with overlapping captures, mutation waits, stable message identities, continuity checks and scroll restoration. The website cannot access the user's active tab from its server. Its bookmarklet currently prefers embedded transcript data and otherwise captures a one-time DOM snapshot; it is not yet equivalent to the extension's full long-thread collector.
+The extension can inspect the active ChatGPT tab DOM, use semantic selectors, detect streaming, and scroll through virtualized history with overlapping captures, mutation waits, stable message identities, continuity checks and scroll restoration. The website cannot access the user's active tab from its server. Its user-initiated bookmarklet now ports a bounded version of that collection strategy for public share pages. It remains deliberately conservative: unknown identities, unresolved gaps, timeouts and cancellations are reported as partial rather than certified complete.
 
 The website reuses the extension's provider-neutral conversation model and semantic PDF-rendering approach where practical. The renderer is not the primary cause of shared-link retrieval failures.
 
@@ -60,7 +60,7 @@ The local HTML parser and opt-in fetch helper use an 8 MB ceiling. Independent g
 
 Some public shares may return HTTP 503 or other upstream failures before a transcript is supplied. No parser can recover content the upstream service did not return. The website distinguishes upstream failure, missing share, oversized input, unsupported format and invalid payload.
 
-The current bookmarklet's DOM fallback may omit older virtualized messages. Use the extension or an official ChatGPT data export for long conversations that cannot be verified from a captured page.
+The DOM collector is bounded to 10,000 messages, 8 MB of captured HTML and 10 minutes. It may still return a partial result when ChatGPT changes its DOM, stable IDs are missing, lazy history cannot be loaded, or continuity cannot be bridged. Review the completeness state and warnings; use the extension or an official ChatGPT data export when the page capture cannot be verified.
 
 ## Development
 

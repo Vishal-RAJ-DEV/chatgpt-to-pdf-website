@@ -278,6 +278,158 @@ function withSource(imported: ImportedConversation, sourceUrl: string): Imported
   return imported;
 }
 
+type CaptureDiagnostics = {
+  state: "complete" | "known-partial";
+  reason?: string;
+  iterations?: number;
+  collectedMessages?: number;
+  elapsedMs?: number;
+  noProgressPasses?: number;
+  topStabilityPasses?: number;
+  tailStabilityPasses?: number;
+  reachedBeginning?: boolean;
+  verifiedBeginning?: boolean;
+  verifiedEnd?: boolean;
+  continuityVerified?: boolean;
+  beginningEvidence?: "turn-ordinal" | "stable-top";
+  gapsDetected?: number;
+  gapsRecovered?: number;
+  unresolvedGaps?: number;
+  uniqueParsedMessages?: number;
+  duplicateCandidatesSkipped?: number;
+  oldestMessageId?: string;
+  newestMessageId?: string;
+  scrollRangePx?: number;
+  scrollPositionPx?: number;
+  scrollCoordinateMode?: "standard" | "negative";
+};
+
+const CAPTURE_REASONS = new Set([
+  "load-limit", "timeout", "no-progress", "page-changed", "streaming-started",
+  "scroll-container-lost", "identity-conflict", "user-cancelled", "unresolved-gap",
+  "continuity-unverified", "tail-missing", "unknown",
+]);
+
+function readCaptureDiagnostics(doc: ReturnType<typeof parseHtmlTree>): CaptureDiagnostics | null {
+  const meta = descendants(doc, node =>
+    tag(node) === "meta" && attr(node, "name") === "chatpdf-capture-diagnostics",
+  )[0];
+  const encoded = meta ? attr(meta, "content") : undefined;
+  if (!encoded || encoded.length > 16_000) return null;
+
+  try {
+    const parsed: unknown = JSON.parse(decodeURIComponent(encoded));
+    const value = asObject(parsed);
+    if (!value || (value.state !== "complete" && value.state !== "known-partial")) return null;
+
+    const diagnostics: CaptureDiagnostics = {
+      state: value.state,
+    };
+    if (typeof value.reason === "string" && CAPTURE_REASONS.has(value.reason)) diagnostics.reason = value.reason;
+    for (const key of [
+      "iterations", "collectedMessages", "elapsedMs", "noProgressPasses",
+      "topStabilityPasses", "tailStabilityPasses", "gapsDetected", "gapsRecovered",
+      "unresolvedGaps", "uniqueParsedMessages", "duplicateCandidatesSkipped",
+      "scrollRangePx",
+    ] as const) {
+      const number = value[key];
+      if (typeof number === "number" && Number.isFinite(number) && number >= 0 && number <= 1_000_000_000) {
+        diagnostics[key] = number;
+      }
+    }
+    if (typeof value.scrollPositionPx === "number" && Number.isFinite(value.scrollPositionPx)
+      && Math.abs(value.scrollPositionPx) <= 1_000_000_000) diagnostics.scrollPositionPx = value.scrollPositionPx;
+
+    for (const key of ["reachedBeginning", "verifiedBeginning", "verifiedEnd", "continuityVerified"] as const) {
+      if (typeof value[key] === "boolean") diagnostics[key] = value[key];
+    }
+    if (value.beginningEvidence === "turn-ordinal" || value.beginningEvidence === "stable-top") {
+      diagnostics.beginningEvidence = value.beginningEvidence;
+    }
+    if (value.scrollCoordinateMode === "standard" || value.scrollCoordinateMode === "negative") {
+      diagnostics.scrollCoordinateMode = value.scrollCoordinateMode;
+    }
+    if (typeof value.oldestMessageId === "string") diagnostics.oldestMessageId = value.oldestMessageId.slice(0, 512);
+    if (typeof value.newestMessageId === "string") diagnostics.newestMessageId = value.newestMessageId.slice(0, 512);
+    return diagnostics;
+  } catch {
+    return null;
+  }
+}
+
+function applyCaptureDiagnostics(
+  imported: ImportedConversation,
+  diagnostics: CaptureDiagnostics | null,
+): ImportedConversation {
+  if (!diagnostics) return imported;
+
+  const countMatches = diagnostics.collectedMessages === imported.conversation.messageCount;
+  const hasVerifiedCompletion = diagnostics.state === "complete"
+    && countMatches
+    && diagnostics.uniqueParsedMessages === imported.conversation.messageCount
+    && (diagnostics.topStabilityPasses ?? 0) >= 3
+    && (diagnostics.tailStabilityPasses ?? 0) >= 2
+    && diagnostics.verifiedBeginning === true
+    && diagnostics.verifiedEnd === true
+    && diagnostics.continuityVerified === true
+    && (diagnostics.gapsDetected ?? 0) >= (diagnostics.gapsRecovered ?? 0)
+    && (diagnostics.unresolvedGaps ?? 0) === 0
+    && (diagnostics.noProgressPasses ?? 0) < 6
+    && imported.conversation.messages.every(message => message.identityQuality === "strong");
+
+  const state = hasVerifiedCompletion ? "complete" : "known-partial";
+  imported.conversation.possiblyPartial = state !== "complete";
+  imported.conversation.completeness = {
+    state,
+    ...(state === "complete" ? {} : {
+      reason: diagnostics.reason && CAPTURE_REASONS.has(diagnostics.reason)
+        ? diagnostics.reason as NonNullable<ConversationData["completeness"]["reason"]>
+        : "continuity-unverified" as const,
+    }),
+    ...(diagnostics.iterations === undefined ? {} : { iterations: diagnostics.iterations }),
+    collectedMessages: imported.conversation.messageCount,
+    ...(diagnostics.elapsedMs === undefined ? {} : { elapsedMs: diagnostics.elapsedMs }),
+    ...(diagnostics.noProgressPasses === undefined ? {} : { noProgressPasses: diagnostics.noProgressPasses }),
+    ...(diagnostics.topStabilityPasses === undefined ? {} : { topStabilityPasses: diagnostics.topStabilityPasses }),
+    ...(diagnostics.tailStabilityPasses === undefined ? {} : { tailStabilityPasses: diagnostics.tailStabilityPasses }),
+    ...(diagnostics.reachedBeginning === undefined ? {} : { reachedBeginning: diagnostics.reachedBeginning }),
+    verifiedBeginning: hasVerifiedCompletion,
+    verifiedEnd: diagnostics.verifiedEnd === true && countMatches,
+    continuityVerified: diagnostics.continuityVerified === true && countMatches,
+    ...(diagnostics.beginningEvidence === undefined ? {} : { beginningEvidence: diagnostics.beginningEvidence }),
+    ...(diagnostics.gapsDetected === undefined ? {} : { gapsDetected: diagnostics.gapsDetected }),
+    ...(diagnostics.gapsRecovered === undefined ? {} : { gapsRecovered: diagnostics.gapsRecovered }),
+    ...(diagnostics.unresolvedGaps === undefined ? {} : { unresolvedGaps: diagnostics.unresolvedGaps }),
+    ...(diagnostics.uniqueParsedMessages === undefined ? {} : { uniqueParsedMessages: diagnostics.uniqueParsedMessages }),
+    ...(diagnostics.duplicateCandidatesSkipped === undefined ? {} : { duplicateCandidatesSkipped: diagnostics.duplicateCandidatesSkipped }),
+    ...(diagnostics.oldestMessageId === undefined ? {} : { oldestMessageId: diagnostics.oldestMessageId }),
+    ...(diagnostics.newestMessageId === undefined ? {} : { newestMessageId: diagnostics.newestMessageId }),
+    ...(diagnostics.scrollRangePx === undefined ? {} : { scrollRangePx: diagnostics.scrollRangePx }),
+    ...(diagnostics.scrollPositionPx === undefined ? {} : { scrollPositionPx: diagnostics.scrollPositionPx }),
+    ...(diagnostics.scrollCoordinateMode === undefined ? {} : { scrollCoordinateMode: diagnostics.scrollCoordinateMode }),
+  };
+
+  if (hasVerifiedCompletion) {
+    imported.warnings = imported.warnings.filter(warning => !warning.startsWith("Static HTML snapshot only:"));
+    imported.warnings.push("The browser capture reached a stable beginning and end and passed message continuity checks.");
+  } else {
+    const reason = imported.conversation.completeness.reason ?? "continuity-unverified";
+    imported.warnings.push(
+      "The browser capture is partial (" + reason + "). Review the message count and source conversation before exporting.",
+    );
+    if (diagnostics.gapsDetected || diagnostics.unresolvedGaps) {
+      imported.warnings.push(
+        "Capture diagnostics: " + (diagnostics.gapsDetected ?? 0) + " suspected gap(s), "
+        + (diagnostics.gapsRecovered ?? 0) + " recovered, " + (diagnostics.unresolvedGaps ?? 0) + " unresolved.",
+      );
+    }
+    if (diagnostics.collectedMessages !== undefined && !countMatches) {
+      imported.warnings.push("Capture metadata and parsed message counts did not match; completeness was downgraded.");
+    }
+  }
+  return imported;
+}
+
 function importMobilePayload(source: string, sourceUrl: string): ImportedConversation {
   let payload: unknown;
   try {
@@ -378,7 +530,8 @@ export function extractSharedConversation(html: string, sourceUrl: string): Impo
 
   const fallback = extractChatGPTConversationFromHtml(html, { sourceUrl });
   if (fallback.conversation) {
-    return { conversation: fallback.conversation, warnings: fallback.warnings };
+    const imported = { conversation: fallback.conversation, warnings: fallback.warnings };
+    return applyCaptureDiagnostics(imported, readCaptureDiagnostics(doc));
   }
 
   throw new SharedImportError(
