@@ -32,36 +32,23 @@ test("capture waits for delayed conversation mutations during final history veri
       configurable: true,
       value: { writeText: async html => { window.__quietWindowCapturedHtml = html; } },
     });
-
-    const panelObserver = new MutationObserver(() => {
-      const status = document.getElementById("chatpdf-capture-status");
-      if (!status || status.dataset.settleObserverInstalled === "true") return;
-      status.dataset.settleObserverInstalled = "true";
-      let lastText = status.textContent || "";
-      let delayedMutationScheduled = false;
-      const statusObserver = new MutationObserver(() => {
-        const currentText = status.textContent || "";
-        if (currentText === lastText) return;
-        lastText = currentText;
-        if (delayedMutationScheduled
-          || !currentText.startsWith("Verifying the beginning of the conversation...")) return;
-        delayedMutationScheduled = true;
-
-        window.setTimeout(() => {
-          const content = document.getElementById("assistant-content");
-          content.appendChild(document.createTextNode(" DELAYED_DOM_CHUNK_A"));
-          window.setTimeout(() => {
-            content.appendChild(document.createTextNode(" DELAYED_DOM_CHUNK_B"));
-          }, 150);
-        }, 0);
-      });
-      statusObserver.observe(status, { childList: true, characterData: true, subtree: true });
-      panelObserver.disconnect();
-    });
-    panelObserver.observe(document.documentElement, { childList: true, subtree: true });
   });
 
   await page.goto(share);
+  await page.evaluate(() => {
+    const viewport = document.getElementById("viewport");
+    const injectDelayedMessageParts = () => {
+      const content = document.getElementById("assistant-content");
+      content.appendChild(document.createTextNode(" DELAYED_DOM_CHUNK_A"));
+      window.setTimeout(() => {
+        content.appendChild(document.createTextNode(" DELAYED_DOM_CHUNK_B"));
+      }, 150);
+    };
+    viewport.addEventListener("scroll", function onCaptureScroll() {
+      viewport.removeEventListener("scroll", onCaptureScroll);
+      window.setTimeout(injectDelayedMessageParts, 0);
+    });
+  });
   await page.addScriptTag({ content: captureScript });
   await expect(page.locator("#chatpdf-capture-copy")).toBeVisible({ timeout: 60_000 });
   await page.locator("#chatpdf-capture-copy").click();
