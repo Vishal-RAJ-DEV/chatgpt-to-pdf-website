@@ -59,7 +59,8 @@ export async function POST(request: Request): Promise<Response> {
         ...result,
         retrieval: "disabled",
         conversionReady: false,
-        message: "Automatic server-side retrieval is disabled for this deployment. Open the share in ChatGPT and use the browser capture bookmarklet, or import a ChatGPT data export.",
+        code: "SERVER_RETRIEVAL_DISABLED",
+        message: "The shared-link URL is valid, but server-side retrieval is disabled for this deployment.",
         nextStep: "browser-capture",
       });
     }

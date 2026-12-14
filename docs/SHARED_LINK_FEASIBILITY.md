@@ -63,3 +63,9 @@ Do not call automatic share-link conversion production-ready until a sanitized c
 
 A reproducible fixture validator now checks the actual local importer and print-job handoff, and a Chromium test exercises the local HTML-file import through generated PDF. The committed protocol-2 fixture is synthetic. It is intentionally not presented as evidence of a current ChatGPT response schema. A sanitized live capture with a matching SHA-256 manifest and manual message-count/order, preview, and PDF review remains an outstanding acceptance requirement. See PHASE_3_IMPORT_PRINT_PARITY.md.
 
+
+## Phase 4 failure presentation
+
+The API now labels disabled retrieval distinctly and the browser maps stable error codes to separate recovery guidance for upstream outages/timeouts, missing shares, blocked requests, unsupported formats, malformed payloads, safety limits, and invalid data. Manual retry is user-triggered and offered only for transient failures. This improves diagnosis but does not make a 503 recoverable or establish live payload compatibility. The Phase 3 sanitized-live fixture and manual transcript/PDF comparison remain outstanding.
+
+See docs/PHASE_4_IMPORT_FAILURE_GUIDANCE.md.

@@ -76,6 +76,13 @@ export async function retrieveSharedConversation(input: unknown, fetcher: typeof
     };
   } catch (error) {
     if (error instanceof SharedImportError) throw error;
+    if (error instanceof DOMException && (error.name === "TimeoutError" || error.name === "AbortError")) {
+      throw new SharedImportError(
+        "UPSTREAM_TIMEOUT",
+        "ChatGPT did not return the shared page before the 15-second request limit. Retry once or use browser capture.",
+        504,
+      );
+    }
     throw new SharedImportError(
       "IMPORT_FAILED",
       "The shared conversation could not be imported. Try browser capture or ChatGPT data export instead.",

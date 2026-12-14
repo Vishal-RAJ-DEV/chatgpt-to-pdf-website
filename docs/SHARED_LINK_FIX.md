@@ -105,3 +105,9 @@ npm run validate:share-fixture -- tests/fixtures/share-mobile-v2.synthetic.html 
 ~~~
 
 Use --require-live with a sanitized capture and its manifest to enforce the evidence requirements.
+
+## Phase 4 — typed import failures and recovery guidance
+
+The inspection API now reports SERVER_RETRIEVAL_DISABLED when a URL is valid but no server fetch is attempted. The UI maps stable API/parser error codes to distinct categories and recovery steps: upstream failure/timeout, missing share, blocked response, unsupported format, malformed payload, size/complexity limit, invalid link, and model/API validation failure. It also distinguishes local capture file errors and mismatched share-source markers.
+
+A manual retry is shown only for transient upstream/network failures. No automatic retry loop was added, and server-side retrieval remains disabled by default. See [Phase 4 typed import failures](PHASE_4_IMPORT_FAILURE_GUIDANCE.md).

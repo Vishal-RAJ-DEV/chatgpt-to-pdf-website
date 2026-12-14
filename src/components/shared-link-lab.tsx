@@ -7,10 +7,28 @@ import type { HtmlProbeResult } from "@/lib/extractors/shared-page-probe";
 import { extractSharedConversation } from "@/lib/extractors/shared-page-import";
 import type { ConversationData } from "@/lib/conversation/conversation";
 import { parseConversationData } from "@/lib/conversation/validation";
+import {
+  describeSharedImportFailure,
+  getSharedImportFailureCode,
+  ShareImportUiError,
+} from "@/lib/extractors/shared-import-errors";
 
 type ValidatedResult =
-  | { ok: true; canonicalUrl: string; retrieval: string; conversionReady: boolean; message: string; conversation?: ConversationData; warnings?: string[] }
-  | { ok: false; code: string; message: string };
+  | {
+      ok: true;
+      canonicalUrl: string;
+      retrieval: string;
+      conversionReady: boolean;
+      message: string;
+      code?: string;
+      nextStep?: string;
+      httpStatus?: number;
+      conversation?: ConversationData;
+      warnings?: string[];
+    }
+  | { ok: false; code: string; message: string; httpStatus?: number };
+
+type LocalFailure = { code: string; message: string };
 
 type LocalExtraction = { conversation: ConversationData; warnings: string[] };
 
@@ -19,6 +37,8 @@ export function SharedLinkLab() {
   const bookmarkletRef = useRef<HTMLAnchorElement>(null);
   const advancedRef = useRef<HTMLDetailsElement>(null);
   const [captureNotice, setCaptureNotice] = useState("");
+  const [captureFailure, setCaptureFailure] = useState<LocalFailure | null>(null);
+  const [probeErrorCode, setProbeErrorCode] = useState<string | null>(null);
 
   const [linkResult, setLinkResult] = useState<ValidatedResult | null>(null);
   const [busy, setBusy] = useState(false);
@@ -40,6 +60,10 @@ export function SharedLinkLab() {
     setLinkResult(null);
     setExtraction(null);
     setProbe(null);
+    setProbeError("");
+    setProbeErrorCode(null);
+    setCaptureFailure(null);
+    setCaptureNotice("");
     try {
       const response = await fetch("/api/shared-link/inspect", {
         method: "POST",
@@ -47,31 +71,60 @@ export function SharedLinkLab() {
         cache: "no-store",
         body: JSON.stringify({ url, retrieve: true }),
       });
-      const payload: unknown = await response.json();
-      if (!payload || typeof payload !== "object" || !("ok" in payload)) throw new Error("Unexpected API response");
-      if ("conversation" in payload) {
-        const checked = parseConversationData(payload.conversation);
-        if (!checked.ok) throw new Error("Invalid conversation response");
-        payload.conversation = checked.data;
+
+      let payload: unknown;
+      try {
+        payload = await response.json();
+      } catch {
+        throw new ShareImportUiError("INVALID_API_RESPONSE", "The import service returned a response that was not valid JSON.");
       }
-      setLinkResult(payload as ValidatedResult);
-    } catch {
-      setLinkResult({ ok: false, code: "NETWORK_ERROR", message: "Could not inspect the link. Please try again." });
+
+      if (!payload || typeof payload !== "object" || Array.isArray(payload) || !("ok" in payload)
+        || typeof (payload as { ok?: unknown }).ok !== "boolean") {
+        throw new ShareImportUiError("INVALID_API_RESPONSE", "The import service returned an unexpected response shape.");
+      }
+
+      const record = payload as Record<string, unknown>;
+      if (record.ok === true) {
+        if (typeof record.canonicalUrl !== "string" || typeof record.conversionReady !== "boolean"
+          || typeof record.retrieval !== "string" || typeof record.message !== "string") {
+          throw new ShareImportUiError("INVALID_API_RESPONSE", "The import service response is missing required status fields.");
+        }
+        if ("conversation" in record) {
+          const checked = parseConversationData(record.conversation);
+          if (!checked.ok) {
+            throw new ShareImportUiError("INVALID_CONVERSATION_RESPONSE", "The returned conversation did not pass runtime validation.");
+          }
+          record.conversation = checked.data;
+        }
+      } else if (typeof record.code !== "string" || typeof record.message !== "string") {
+        throw new ShareImportUiError("INVALID_API_RESPONSE", "The import service error response is missing its code or message.");
+      }
+
+      setLinkResult({ ...record, httpStatus: response.status } as ValidatedResult);
+    } catch (error) {
+      const code = getSharedImportFailureCode(error, "NETWORK_ERROR");
+      setLinkResult({
+        ok: false,
+        code,
+        message: error instanceof Error ? error.message : "The import request could not be completed.",
+      });
     } finally {
       setBusy(false);
     }
   }
 
-  function inspectHtml(sample = html) {
+  function inspectHtml(sample = html): boolean {
     setProbe(null);
     setExtraction(null);
     setProbeError("");
+    setProbeErrorCode(null);
     if (!sample.trim()) {
       setProbeError("Paste the HTML source of a share page first.");
-      return;
+      return false;
     }
     try {
-      if (sample.length > 8_000_000) throw new Error("HTML samples must be 8 MB or smaller.");
+      if (sample.length > 8_000_000) throw new ShareImportUiError("SHARE_TOO_LARGE", "HTML samples must be 8 MB or smaller.");
       const capturedSource = /<meta\s+name=['"]chatpdf-capture-source['"]\s+content=['"]([^'"]+)['"]/i.exec(sample)?.[1];
       const sourceUrl = linkResult?.ok ? linkResult.canonicalUrl : capturedSource || "https://chatgpt.com/";
       const imported = extractSharedConversation(sample, sourceUrl);
@@ -87,8 +140,11 @@ export function SharedLinkLab() {
         },
         warnings: imported.warnings,
       });
+      return true;
     } catch (error) {
       setProbeError(error instanceof Error ? error.message : "Could not inspect that HTML.");
+      setProbeErrorCode(getSharedImportFailureCode(error, "INVALID_CAPTURE_FORMAT"));
+      return false;
     }
   }
 
@@ -102,35 +158,46 @@ export function SharedLinkLab() {
   }
 
   function validateCaptureSource(captured: string) {
-    if (captured.length > 8_000_000) throw new Error("Captured HTML exceeds the 8 MB limit.");
+    if (captured.length > 8_000_000) {
+      throw new ShareImportUiError("SHARE_TOO_LARGE", "Captured HTML exceeds the 8 MB local import limit.");
+    }
     const source = /<meta\s+name=['"]chatpdf-capture-source['"]\s+content=['"]([^'"]+)['"]/i.exec(captured)?.[1];
     const normalizedSource = source ? source.replace(/\/$/, "").toLowerCase() : "";
-    if (!linkResult?.ok || normalizedSource !== linkResult.canonicalUrl.toLowerCase()) {
-      throw new Error("This capture is not from the shared link you validated. Open that link and capture it again.");
+    if (!linkResult?.ok) {
+      throw new ShareImportUiError("SHARE_LINK_REQUIRED", "Validate the matching public share link before importing this capture.");
+    }
+    if (normalizedSource !== linkResult.canonicalUrl.toLowerCase()) {
+      throw new ShareImportUiError("CAPTURE_SOURCE_MISMATCH", "This capture is not from the shared link you validated. Open that link and capture it again.");
     }
   }
 
   function importCapturedHtml(captured: string) {
     if (!captured.trim().startsWith("<!doctype html") && !captured.trim().startsWith("<html")) {
-      throw new Error("The selected content is not a captured HTML document.");
+      throw new ShareImportUiError("INVALID_CAPTURE_FORMAT", "The selected content is not a captured HTML document.");
     }
     validateCaptureSource(captured);
+    setCaptureFailure(null);
+    setCaptureNotice("");
     setHtml(captured);
     if (advancedRef.current) advancedRef.current.open = true;
-    inspectHtml(captured);
+    if (!inspectHtml(captured)) return;
     setCaptureNotice("Captured HTML imported locally. Review the completeness status and extraction warnings before saving your PDF.");
   }
 
   async function importCapturedConversation() {
     setCaptureNotice("");
+    setCaptureFailure(null);
     try {
-      if (!navigator.clipboard?.readText) throw new Error("This browser does not support reading the clipboard.");
+      if (!navigator.clipboard?.readText) {
+        throw new ShareImportUiError("CLIPBOARD_UNAVAILABLE", "This browser does not support clipboard reading for this page.");
+      }
       importCapturedHtml(await navigator.clipboard.readText());
     } catch (error) {
-      setCaptureNotice(
-        (error instanceof Error ? error.message : "Could not read the clipboard")
-        + " " + CAPTURE_HELP,
-      );
+      setCaptureFailure({
+        code: getSharedImportFailureCode(error, "CLIPBOARD_UNAVAILABLE"),
+        message: error instanceof Error ? error.message : "Could not read the captured HTML from the clipboard.",
+      });
+      setCaptureNotice(CAPTURE_HELP);
     }
   }
 
@@ -139,13 +206,25 @@ export function SharedLinkLab() {
     event.target.value = "";
     if (!file) return;
     setCaptureNotice("");
+    setCaptureFailure(null);
     try {
-      if (file.size > 8_000_000) throw new Error("Captured HTML exceeds the 8 MB limit.");
+      if (file.size > 8_000_000) {
+        throw new ShareImportUiError("SHARE_TOO_LARGE", "Captured HTML exceeds the 8 MB local import limit.");
+      }
       importCapturedHtml(await file.text());
     } catch (error) {
-      setCaptureNotice(error instanceof Error ? error.message : "Could not import the captured HTML file.");
+      setCaptureFailure({
+        code: getSharedImportFailureCode(error, "INVALID_CAPTURE_FORMAT"),
+        message: error instanceof Error ? error.message : "Could not import the captured HTML file.",
+      });
     }
   }
+
+  const linkFailure = linkResult && !(linkResult.ok && linkResult.conversionReady)
+    ? describeSharedImportFailure(linkResult.code ?? "SERVER_RETRIEVAL_DISABLED")
+    : null;
+  const captureFailureGuidance = captureFailure ? describeSharedImportFailure(captureFailure.code) : null;
+  const probeFailureGuidance = probeErrorCode ? describeSharedImportFailure(probeErrorCode) : null;
 
   return (
     <section id="inspector" className="border-b border-[#e4ebe4] bg-white py-20 sm:py-24">
@@ -176,9 +255,29 @@ export function SharedLinkLab() {
           </form>
 
           {linkResult && (
-            <div role="status" aria-live="polite" className={`mt-4 rounded-xl border p-4 text-[13px] leading-6 ${linkResult.ok ? "border-[#bcdac5] bg-[#f0f9f2] text-[#2c6642]" : "border-[#edc5bd] bg-[#fff6f3] text-[#995243]"}`}>
-              <p className="font-bold">{linkResult.ok ? (linkResult.conversionReady ? "Conversation ready" : "Automatic import unavailable") : "Link not accepted"}</p>
+            <div
+              role={linkFailure ? "alert" : "status"}
+              aria-live="polite"
+              className={`mt-4 rounded-xl border p-4 text-[13px] leading-6 ${linkFailure ? "border-[#edc5bd] bg-[#fff6f3] text-[#995243]" : "border-[#bcdac5] bg-[#f0f9f2] text-[#2c6642]"}`}
+            >
+              <p className="font-bold">{linkFailure?.title ?? "Conversation ready"}</p>
               <p className="mt-1">{linkResult.message}</p>
+              {linkFailure && (
+                <>
+                  <p className="mt-2">{linkFailure.explanation}</p>
+                  <p className="mt-2"><strong>Next step:</strong> {linkFailure.nextStep}</p>
+                  <p className="mt-2 text-[11px] font-semibold uppercase tracking-wide">
+                    Error: {linkResult.code ?? "SERVER_RETRIEVAL_DISABLED"}
+                    {linkResult.httpStatus ? ` · HTTP ${linkResult.httpStatus}` : ""}
+                  </p>
+                  {linkFailure.canRetry && (
+                    <button type="button" onClick={() => void inspectLink()} disabled={busy}
+                      className="mt-3 rounded-lg border border-[#c98c80] bg-white px-3 py-2 text-xs font-bold text-[#8d493b] disabled:opacity-50">
+                      {busy ? "Retrying…" : "Retry import"}
+                    </button>
+                  )}
+                </>
+              )}
               {linkResult.ok && (
                 <a href={linkResult.canonicalUrl} rel="noopener noreferrer" target="_blank"
                   className="mt-2 inline-block break-all font-semibold underline underline-offset-2">
@@ -230,7 +329,16 @@ export function SharedLinkLab() {
                   Import captured conversation
                 </button>
               </div>
-              {captureNotice && <p role="status" className="mt-3 text-xs text-[#476651]">{captureNotice}</p>}
+              {captureFailure && captureFailureGuidance && (
+                <div role="alert" className="mt-3 rounded-lg border border-[#edc5bd] bg-[#fff6f3] p-3 text-xs leading-5 text-[#995243]">
+                  <p className="font-bold">{captureFailureGuidance.title}</p>
+                  <p className="mt-1">{captureFailure.message}</p>
+                  <p className="mt-1">{captureFailureGuidance.nextStep}</p>
+                  <p className="mt-2">{CAPTURE_HELP}</p>
+                  <p className="mt-2 font-semibold">Error: {captureFailure.code}</p>
+                </div>
+              )}
+              {captureNotice && !captureFailure && <p role="status" className="mt-3 text-xs text-[#476651]">{captureNotice}</p>}
               <label htmlFor="captured-html-file" className="mt-4 block text-xs font-semibold text-[#476651]">Clipboard unavailable? Import the downloaded HTML capture</label>
               <input id="captured-html-file" type="file" accept=".html,text/html" onChange={event => void importCapturedFile(event)}
                 className="mt-2 block w-full text-xs text-[#476651] file:mr-3 file:rounded-lg file:border-0 file:bg-[#e9f5eb] file:px-3 file:py-2 file:text-xs file:font-semibold file:text-[#2a7148]" />
@@ -242,11 +350,18 @@ export function SharedLinkLab() {
             <summary className="cursor-pointer text-[13px] font-semibold text-[#345d42]">Advanced: extract structured data from a saved HTML sample</summary>
             <p className="mt-3 text-xs leading-5 text-[#829386]">For development/testing: paste HTML source that you already have permission to access. Analysis stays in your browser. This extracts available semantic blocks locally and can open a printable PDF preview. It does not fetch shared links.</p>
             <label htmlFor="html-probe" className="mt-4 block text-xs font-bold text-[#476651]">HTML source</label>
-            <textarea id="html-probe" rows={5} spellCheck={false} value={html} onChange={event => { setHtml(event.target.value); setProbe(null); setExtraction(null); setProbeError(""); }}
+            <textarea id="html-probe" rows={5} spellCheck={false} value={html} onChange={event => { setHtml(event.target.value); setProbe(null); setExtraction(null); setProbeError(""); setProbeErrorCode(null); }}
               placeholder={'<article data-message-author-role="user">Hello</article>'}
               className="mt-2 w-full resize-y rounded-lg border border-[#dbe7dd] bg-white p-3 font-mono text-[12px] leading-5 text-[#274432] outline-none focus:border-[#439668]" />
             <button type="button" onClick={() => inspectHtml()} className="mt-3 rounded-lg border border-[#bddac5] bg-[#eff8ef] px-4 py-2.5 text-xs font-bold text-[#2a7148] transition hover:bg-[#e2f3e5]">Extract HTML locally</button>
-            {probeError && <p role="alert" className="mt-2 text-xs text-[#a04438]">{probeError}</p>}
+            {probeError && (
+              <div role="alert" className="mt-2 rounded-lg border border-[#edc5bd] bg-[#fff6f3] p-3 text-xs leading-5 text-[#995243]">
+                <p className="font-bold">{probeFailureGuidance?.title ?? "Could not inspect this HTML"}</p>
+                <p className="mt-1">{probeError}</p>
+                {probeFailureGuidance && <p className="mt-1">{probeFailureGuidance.nextStep}</p>}
+                {probeErrorCode && <p className="mt-1 font-semibold">Error: {probeErrorCode}</p>}
+              </div>
+            )}
             {probe && (
               <div className="mt-4 space-y-3 rounded-lg bg-[#f0f6f0] p-4 text-xs leading-5 text-[#395a42]" role="status">
                 <p><strong>Result:</strong> {probe.kind.replaceAll("-", " ")} · {probe.messages.length} prototype message(s)</p>

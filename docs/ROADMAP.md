@@ -32,3 +32,10 @@ Preserve selectable text, code, links, lists, tables, mathematical structure, im
 
 The Phase 1 ingestion adapters and Phase 2 bounded bookmarklet collector are complete. Phase 3 adds a manifest-based fixture validator and a Chromium import-to-print/PDF parity test. The currently checked-in protocol-2 sample is synthetic, not a live capture. A sanitized current share fixture and manual transcript/preview/PDF comparison remain required before live-share compatibility can be called verified. See PHASE_3_IMPORT_PRINT_PARITY.md.
 
+
+## Shared-link follow-up — Phase 4
+
+Phase 4 adds typed import-failure presentation: distinct guidance for upstream availability, missing shares, blocked requests, unsupported formats, malformed or invalid normalized data, size limits, invalid URLs, disabled retrieval, and local-capture errors. It follows the extension's stable error-code/discriminated-response pattern without importing extension runtime dependencies. Manual retry is available only for transient failures. See PHASE_4_IMPORT_FAILURE_GUIDANCE.md.
+
+Phase 3's sanitized live-fixture gate remains open; the checked-in protocol-2 sample remains synthetic. Server-side retrieval remains disabled by default.
+
