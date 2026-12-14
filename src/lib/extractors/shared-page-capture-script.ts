@@ -105,7 +105,7 @@ export const CHATGPT_DOM_CAPTURE_SCRIPT = String.raw`(async function () {
   function discoverCandidates(iteration) {
     var raw = Array.prototype.slice.call(document.querySelectorAll(ROLE_SELECTOR));
     var fallback = Array.prototype.slice.call(document.querySelectorAll(FALLBACK_ROLE_SELECTOR));
-    raw = raw.concat(fallback);
+    if (!raw.length) raw = raw.concat(fallback);
     var seen = new Set();
     var result = [];
     for (var i = 0; i < raw.length; i++) {
@@ -125,7 +125,7 @@ export const CHATGPT_DOM_CAPTURE_SCRIPT = String.raw`(async function () {
       if (node.hasAttribute("data-user-message-bubble")) {
         return node.querySelector(".whitespace-pre-wrap,[data-message-content]") || node;
       }
-      return node.querySelector('[data-user-message-bubble],[data-message-content],[data-testid="collapsible-user-message-content"]') || node;
+      return node.querySelector('[data-user-message-bubble],[data-message-content],[data-testid="collapsible-user-message-content"],[data-testid*="user-message"],.whitespace-pre-wrap') || node;
     }
     var label = normalizeText(node.textContent);
     var labelOnly = /^(ChatGPT|Assistant) said\s*:?$/i.test(label) || node.matches(".sr-only");
@@ -146,7 +146,7 @@ export const CHATGPT_DOM_CAPTURE_SCRIPT = String.raw`(async function () {
     if (!contentRoot || !contentRoot.cloneNode) return "";
     var clone = contentRoot.cloneNode(true);
 
-    var discard = clone.querySelectorAll("script,style,noscript,template,iframe,nav,aside,footer,form,input,textarea,select,[hidden],[data-testid*='copy' i],[data-testid*='feedback' i],[data-testid*='regenerate' i],[data-testid*='read-aloud' i],.turn-action-controls");
+    var discard = clone.querySelectorAll("script,style,noscript,template,iframe,nav,aside,footer,form,input,textarea,select,[hidden],[data-testid*='copy' i],[data-testid*='feedback' i],[data-testid*='regenerate' i],[data-testid*='share' i],[data-testid*='read-aloud' i],[aria-label*='Copy' i],[aria-label*='copied' i],[aria-label*='Read aloud' i],[aria-label*='Good response' i],[aria-label*='Bad response' i],[aria-label*='Regenerate' i],.turn-action-controls");
     Array.prototype.forEach.call(discard, function (element) { element.remove(); });
 
     var buttons = Array.prototype.slice.call(clone.querySelectorAll("button,[role='button']"));
