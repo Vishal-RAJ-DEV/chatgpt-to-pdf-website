@@ -49,6 +49,20 @@ Implemented on branch feat/phase-3-import-print-parity:
 
 This phase establishes reproducible integration evidence. It does not claim live compatibility because no complete sanitized current ChatGPT share HTML was available in the repository during implementation.
 
+## Phase 4: typed import failures and recovery guidance
+
+Implemented on branch feat/phase-4-import-failure-guidance:
+
+- add a typed error catalogue for server share import and local capture;
+- make disabled server retrieval explicit in the API response;
+- preserve HTTP status and validate API/model responses at the browser boundary;
+- show distinct guidance for upstream outage/timeout, missing shares, blocked requests, unsupported formats, malformed payloads, size/complexity limits, invalid links, and local capture failures;
+- add a deliberate retry action only for transient failures;
+- map request timeout to UPSTREAM_TIMEOUT;
+- add unit/API/Playwright coverage for separate error states and retry recovery.
+
+Server-side retrieval remains disabled by default. A sanitized current live share fixture is still required before claiming compatibility with undocumented response variants.
+
 ## Not yet production-certified
 
 - The complete mobile message schema is not confirmed by a sanitized real ChatGPT response fixture.

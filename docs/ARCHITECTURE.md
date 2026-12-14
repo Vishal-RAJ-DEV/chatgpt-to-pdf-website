@@ -75,6 +75,12 @@ The website implementation is not a byte-for-byte copy of extension code and doe
 
 No ChatGPT credentials or cookies are forwarded or requested.
 
+## Shared-link failure contract
+
+The inspection route returns stable parser/import error codes. src/lib/extractors/shared-import-errors.ts maps those codes to user-facing categories and recovery guidance. The browser validates the inspection response and normalized ConversationData before displaying a successful result. Transient upstream/network errors may be retried by an explicit user action; unsupported formats, invalid payloads, missing shares, and safety-limit failures are not automatically retried. This follows the extension's typed ExtensionResponse pattern without importing Chrome runtime types.
+
+SERVER_RETRIEVAL_DISABLED means the public URL validated but the website did not make a server-side fetch. It is not evidence that the share was accessible. Server-side retrieval remains disabled by default.
+
 ## PDF and print path
 
 The existing semantic PDF renderer and same-origin print page remain unchanged in Phase 1. They consume validated `ConversationData`, apply the existing settings, and use the native browser Save as PDF dialog. The PDF renderer is not the primary cause of the reported share-link failures.

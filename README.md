@@ -47,6 +47,10 @@ npm run validate:share-fixture -- tests/fixtures/share-mobile-v2.synthetic.html 
 
 Add --require-live to a sanitized-capture run to enforce the live-evidence gate.
 
+## Phase 4 failure handling
+
+Shared-link and local-capture errors are presented by type, not collapsed into a generic import failure. Upstream outages/timeouts, missing shares, blocked requests, unsupported formats, malformed payloads, size limits, invalid links, and disabled server retrieval each show a different explanation and next step. A manual retry is offered only for transient failures. See [Phase 4 typed import failures](docs/PHASE_4_IMPORT_FAILURE_GUIDANCE.md).
+
 ## PDF output
 
 The PDF renderer is kept separate from ChatGPT-specific ingestion. It renders normalized conversation content such as:

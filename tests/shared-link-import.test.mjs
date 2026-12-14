@@ -101,3 +101,35 @@ test("API retrieval returns a conversation the client can send to PDF controls",
     else process.env.SHARED_LINK_SERVER_FETCH_ENABLED = originalFlag;
   }
 });
+
+
+test("the API labels disabled server retrieval distinctly", async () => {
+  const originalFlag = process.env.SHARED_LINK_SERVER_FETCH_ENABLED;
+  try {
+    delete process.env.SHARED_LINK_SERVER_FETCH_ENABLED;
+    const response = await POST(new Request("https://example.test/api/shared-link/inspect", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url, retrieve: true })
+    }));
+    const result = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(result.ok, true);
+    assert.equal(result.conversionReady, false);
+    assert.equal(result.retrieval, "disabled");
+    assert.equal(result.code, "SERVER_RETRIEVAL_DISABLED");
+    assert.equal(result.nextStep, "browser-capture");
+  } finally {
+    if (originalFlag === undefined) delete process.env.SHARED_LINK_SERVER_FETCH_ENABLED;
+    else process.env.SHARED_LINK_SERVER_FETCH_ENABLED = originalFlag;
+  }
+});
+
+test("request timeout is returned as an explicit upstream timeout", async () => {
+  await assert.rejects(
+    retrieveSharedConversation(url, async () => {
+      throw new DOMException("The operation timed out.", "TimeoutError");
+    }),
+    error => error.code === "UPSTREAM_TIMEOUT" && error.statusCode === 504
+  );
+});
