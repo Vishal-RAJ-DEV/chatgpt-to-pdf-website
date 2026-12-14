@@ -76,8 +76,7 @@ function extractTurboStreamPayload(scriptSources: string[]): string {
   const chunks: string[] = [];
   for (const source of scriptSources) {
     const calls = /streamController\.enqueue\s*\(/g;
-    let match: RegExpExecArray | null;
-    while ((match = calls.exec(source)) !== null) {
+    while (calls.exec(source) !== null) {
       if (chunks.length >= MAX_STREAM_CHUNKS) {
         throw new SharedImportError("UNSUPPORTED_SHARE_FORMAT", "The shared page contains too many stream chunks.");
       }
