@@ -188,3 +188,32 @@ test("server fetch accepts a valid share page larger than the previous 2 MB cap"
   assert.equal(result.conversation.title, "Large server fixture");
   assert.equal(result.conversation.messageCount, 2);
 });
+
+
+test("Turbo Stream deferred promise lines resolve their flattened graph", () => {
+  const deferredConversation = {
+    title: "Deferred stream fixture",
+    linear_conversation: [
+      { message: message("u-1", "user", "Deferred question.") },
+      { message: message("a-1", "assistant", "Deferred answer.") },
+    ],
+  };
+  const rootFlat = [
+    { "_1": 2 },
+    "loaderData",
+    { "_3": 4 },
+    "share",
+    { "_5": 6 },
+    "serverResponse",
+    { "_7": 8 },
+    "data",
+    9,
+  ];
+  const deferredFlat = encodeGraph(deferredConversation);
+  const stream = JSON.stringify(rootFlat) + "\nP9:" + JSON.stringify(deferredFlat);
+  const html = "<html><body><script>streamController.enqueue(" + JSON.stringify(stream) + ");</script></body></html>";
+
+  const result = extractSharedConversation(html, url);
+  assert.equal(result.conversation.messageCount, 2);
+  assert.deepEqual(result.conversation.messages.map(item => item.plainText), ["Deferred question.", "Deferred answer."]);
+});
