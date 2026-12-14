@@ -167,7 +167,7 @@ export function SharedLinkLab() {
       throw new ShareImportUiError("SHARE_LINK_REQUIRED", "Validate the matching public share link before importing this capture.");
     }
     if (normalizedSource !== linkResult.canonicalUrl.toLowerCase()) {
-      throw new ShareImportUiError("CAPTURE_SOURCE_MISMATCH", "This capture is not from the share link currently validated.");
+      throw new ShareImportUiError("CAPTURE_SOURCE_MISMATCH", "This capture is not from the shared link you validated. Open that link and capture it again.");
     }
   }
 
