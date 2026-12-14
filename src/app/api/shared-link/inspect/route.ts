@@ -55,7 +55,7 @@ export async function POST(request: Request): Promise<Response> {
   const result = validateChatGPTShareLink((body as Record<string, unknown>).url);
   if (!result.ok) return respond(result, 400);
   if ((body as Record<string, unknown>).retrieve === true) {
-    const retrievalMode = getSharedLinkServerRetrievalMode();
+    const retrievalMode = getSharedLinkServerRetrievalMode(process.env, request.headers);
     if (retrievalMode !== "enabled-by-configuration") {
       const blockedByVercel = retrievalMode === "blocked-by-vercel-policy";
       return respond({
@@ -90,8 +90,8 @@ export async function POST(request: Request): Promise<Response> {
   });
 }
 
-export function GET(): Response {
-  const retrievalMode = getSharedLinkServerRetrievalMode();
+export function GET(request?: Request): Response {
+  const retrievalMode = getSharedLinkServerRetrievalMode(process.env, request?.headers);
   return respond({
     service: "shared-link-inspection",
     stage: "shared-link-import",

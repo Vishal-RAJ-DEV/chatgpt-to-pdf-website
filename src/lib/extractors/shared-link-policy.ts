@@ -11,17 +11,23 @@ export type SharedLinkServerRetrievalMode =
   | "blocked-by-vercel-policy";
 
 export type SharedLinkPolicyEnvironment = Readonly<Record<string, string | undefined>>;
+export type SharedLinkRequestHeaders = Pick<Headers, "get">;
 
-export function isVercelDeployment(env: SharedLinkPolicyEnvironment): boolean {
+export function isVercelDeployment(
+  env: SharedLinkPolicyEnvironment,
+  headers?: SharedLinkRequestHeaders | null,
+): boolean {
   return env.VERCEL === "1"
     || Boolean(env.VERCEL_ENV?.trim())
-    || Boolean(env.VERCEL_URL?.trim());
+    || Boolean(env.VERCEL_URL?.trim())
+    || Boolean(headers?.get("x-vercel-id")?.trim());
 }
 
 export function getSharedLinkServerRetrievalMode(
   env: SharedLinkPolicyEnvironment = process.env,
+  headers?: SharedLinkRequestHeaders | null,
 ): SharedLinkServerRetrievalMode {
-  if (isVercelDeployment(env)) return "blocked-by-vercel-policy";
+  if (isVercelDeployment(env, headers)) return "blocked-by-vercel-policy";
 
   return env.SHARED_LINK_SERVER_FETCH_ENABLED === "true"
     ? "enabled-by-configuration"

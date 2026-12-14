@@ -41,7 +41,7 @@ The website's normal shared-link flow does not fetch ChatGPT from the server. Th
 
 - `src/lib/extractors/shared-page-import.ts`: inert HTML parsing, mobile payload envelope handling, Turbo Stream chunk concatenation, conversation discovery, and normalization.
 - `src/lib/extractors/shared-link-import.ts`: isolated server-fetch helper, disabled at the API boundary by default and guarded by hosting policy.
-- `src/lib/extractors/shared-link-policy.ts`: fail-closed hosting decision; Vercel system environment markers override the opt-in flag.
+- `src/lib/extractors/shared-link-policy.ts`: fail-closed hosting decision; Vercel system environment markers and the `x-vercel-id` request header override the opt-in flag.
 - `src/lib/extractors/chatgpt-html-extractor.ts`: static role-marked DOM fallback.
 - `src/lib/import/export-conversation.ts`: `mapping/current_node` branch normalization into the provider-neutral conversation model.
 - `src/lib/conversation/validation.ts`: runtime validation before the renderer sees imported content.
@@ -72,7 +72,7 @@ A DOM capture is marked complete only when its diagnostics and parsed message co
 
 ## Server retrieval policy
 
-`SHARED_LINK_SERVER_FETCH_ENABLED` defaults to `false`. Server-side retrieval is blocked whenever Vercel system environment markers are present, regardless of the opt-in flag. Vercel's Acceptable Use Policy lists scraping and proxying among prohibited activities; this app therefore uses the browser-local import path on Vercel.
+`SHARED_LINK_SERVER_FETCH_ENABLED` defaults to `false`. Server-side retrieval is blocked whenever Vercel system environment markers or the `x-vercel-id` request header are present, regardless of the opt-in flag. Vercel's Acceptable Use Policy lists scraping and proxying among prohibited activities; this app therefore uses the browser-local import path on Vercel.
 
 Outside Vercel, the opt-in flag is reserved for controlled use on a hosting provider whose policy has been explicitly checked. No ChatGPT credentials or cookies are forwarded or requested.
 

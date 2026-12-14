@@ -59,7 +59,7 @@ The checked-in protocol-2 fixture remains synthetic. Its integration tests verif
 
 Vercel's current Acceptable Use Policy, last updated April 21, 2026, lists scraping and proxying among prohibited activities: https://vercel.com/legal/acceptable-use-policy. The project therefore does not rely on Vercel server functions to retrieve ChatGPT share pages.
 
-Phase 5 adds a fail-closed runtime guard: server-side shared-page retrieval is blocked when Vercel system environment markers are present, even if `SHARED_LINK_SERVER_FETCH_ENABLED=true` is configured. The browser-local bookmarklet, uploaded HTML, and ChatGPT data-export paths remain available.
+Phase 5 adds a fail-closed runtime guard: server-side shared-page retrieval is blocked when Vercel system environment markers or the `x-vercel-id` request header are present, even if `SHARED_LINK_SERVER_FETCH_ENABLED=true` is configured. The browser-local bookmarklet, uploaded HTML, and ChatGPT data-export paths remain available.
 
 Outside Vercel, server-side retrieval remains disabled by default. The opt-in flag is intended only for controlled testing or a host whose rules have been independently reviewed and explicitly permit the exact use. A green CI run is not hosting-provider approval.
 
@@ -77,6 +77,6 @@ The API reports one of three runtime retrieval states:
 
 - `disabled-by-default`: the opt-in flag is not set;
 - `enabled-by-configuration`: the opt-in flag is set and no Vercel marker is present;
-- `blocked-by-vercel-policy`: Vercel is detected; this always takes precedence over the opt-in flag.
+- `blocked-by-vercel-policy`: Vercel is detected via an environment marker or request header; this always takes precedence over the opt-in flag.
 
 The Vercel guard is covered at the policy-helper and API levels, including an assertion that no remote fetch occurs when Vercel is detected.
