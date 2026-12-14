@@ -47,6 +47,39 @@ export const CHATGPT_DOM_CAPTURE_SCRIPT = String.raw`(async function () {
     return String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;")
       .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   }
+  function isSupportedMobileMessage(entry) {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) return false;
+    var message = entry.message && typeof entry.message === "object" && !Array.isArray(entry.message)
+      ? entry.message : entry;
+    return Boolean(message.author && typeof message.author === "object"
+      && typeof message.author.role === "string"
+      && message.content && typeof message.content === "object" && !Array.isArray(message.content));
+  }
+  function downloadHtmlFallback(html) {
+    var link = null;
+    var objectUrl = null;
+    try {
+      var parent = document.body || document.documentElement;
+      if (!parent || typeof Blob !== "function" || !window.URL
+        || typeof window.URL.createObjectURL !== "function") return false;
+      objectUrl = window.URL.createObjectURL(new Blob([html], { type: "text/html;charset=utf-8" }));
+      link = document.createElement("a");
+      link.href = objectUrl;
+      link.download = "chatgpt-conversation-capture.html";
+      link.style.display = "none";
+      parent.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(function () { window.URL.revokeObjectURL(objectUrl); }, 1000);
+      return true;
+    } catch (_) {
+      if (link && link.parentNode) link.parentNode.removeChild(link);
+      if (objectUrl && window.URL) {
+        try { window.URL.revokeObjectURL(objectUrl); } catch (_) { /* best effort */ }
+      }
+      return false;
+    }
+  }
   function normalizeText(value) {
     return String(value || "").replace(/\s+/g, " ").trim();
   }
@@ -467,37 +500,65 @@ export const CHATGPT_DOM_CAPTURE_SCRIPT = String.raw`(async function () {
   }
   var sourceUrl = location.origin + location.pathname.replace(/\/$/, "");
   var title = document.title.replace(/\s*[|–—-]\s*ChatGPT\s*$/i, "").trim() || "ChatGPT Conversation";
+  var mobileCaptureWarning = "";
   var mobileScript = document.querySelector("script#__WEB_MOBILE_DATA__");
   var mobileJson = mobileScript ? (mobileScript.textContent || "") : "";
   if (mobileJson) {
     var mobilePayload;
-    try { mobilePayload = JSON.parse(mobileJson); }
-    catch (_) { alert("ChatGPT capture: the embedded conversation payload is malformed."); return; }
-    if (mobilePayload && mobilePayload.kind === "not_found") {
+    try {
+      mobilePayload = JSON.parse(mobileJson);
+    } catch (_) {
+      mobileCaptureWarning = "The embedded transcript was malformed; trying rendered-message capture instead.";
+    }
+
+    var mobileProtocol = mobilePayload && mobilePayload.conversationSourceProtocol;
+    var supportedMobileProtocol = mobileProtocol === "2" || mobileProtocol === 2;
+    if (mobilePayload && !supportedMobileProtocol) {
+      mobileCaptureWarning = "The embedded transcript protocol is unsupported; trying rendered-message capture instead.";
+    } else if (supportedMobileProtocol && mobilePayload.kind === "not_found") {
       var failedStatus = mobilePayload.failedEntity && mobilePayload.failedEntity.status;
       alert(failedStatus >= 500
         ? "ChatGPT did not return this transcript (upstream HTTP " + failedStatus + "). Try a ChatGPT data export."
         : "ChatGPT could not find this shared conversation. It may be deleted, unshared, or restricted.");
       return;
-    }
-    var mobileMessages = mobilePayload && mobilePayload.conversation && mobilePayload.conversation.messages;
-    if (mobilePayload && mobilePayload.kind === "conversation" && Array.isArray(mobileMessages) && mobileMessages.length) {
-      var safeJson = mobileJson.replace(/<\/script/gi, "<\\/script");
-      var mobileHtml = "<!doctype html><html><head><meta charset='utf-8'><title>" + escapeHtml(title)
-        + "</title><meta name='chatpdf-capture-source' content='" + escapeHtml(sourceUrl)
-        + "'></head><body><script id='__WEB_MOBILE_DATA__' type='application/json'>" + safeJson
-        + "</script></body></html>";
-      if (new TextEncoder().encode(mobileHtml).length > MAX_HTML_BYTES) {
-        alert("ChatGPT capture: the embedded transcript exceeds the 8 MB limit. Use a ChatGPT JSON export.");
-        return;
+    } else if (supportedMobileProtocol && mobilePayload.kind === "conversation") {
+      var mobileConversation = mobilePayload.conversation;
+      var mobileMessages = mobileConversation && mobileConversation.messages;
+      var validMobileMessages = Array.isArray(mobileMessages)
+        && mobileMessages.length > 0
+        && mobileMessages.length <= MAX_MESSAGES
+        && mobileMessages.every(isSupportedMobileMessage);
+
+      if (validMobileMessages) {
+        var safeJson = mobileJson.replace(/<\/script/gi, "<\\/script");
+        var mobileTitle = mobileConversation && typeof mobileConversation.title === "string"
+          ? mobileConversation.title : title;
+        var mobileHtml = "<!doctype html><html><head><meta charset='utf-8'><title>" + escapeHtml(mobileTitle)
+          + "</title><meta name='chatpdf-capture-source' content='" + escapeHtml(sourceUrl)
+          + "'></head><body><script id='__WEB_MOBILE_DATA__' type='application/json'>" + safeJson
+          + "</script></body></html>";
+        if (new TextEncoder().encode(mobileHtml).length <= MAX_HTML_BYTES) {
+          try {
+            if (!navigator.clipboard || typeof navigator.clipboard.writeText !== "function") {
+              throw new Error("Clipboard writing is unavailable.");
+            }
+            await navigator.clipboard.writeText(mobileHtml);
+            alert("Copied the embedded ChatGPT transcript (" + mobileMessages.length + " messages). Return to your PDF website and click Import captured conversation.");
+          } catch (_) {
+            if (downloadHtmlFallback(mobileHtml)) {
+              alert("Clipboard access was blocked. The captured HTML was downloaded; import that file on your PDF website.");
+            } else {
+              alert("Clipboard access and the local download fallback were blocked. Allow file downloads or use a ChatGPT data export.");
+            }
+          }
+          return;
+        }
+        mobileCaptureWarning = "The embedded transcript exceeds 8 MB; trying bounded rendered-message capture instead.";
+      } else {
+        mobileCaptureWarning = "The embedded conversation uses an unsupported or incomplete message schema; trying rendered-message capture instead.";
       }
-      try {
-        await navigator.clipboard.writeText(mobileHtml);
-        alert("Copied the embedded ChatGPT transcript (" + mobileMessages.length + " messages). Return to your PDF website and click Import captured conversation.");
-      } catch (_) {
-        alert("ChatGPT capture: clipboard access was blocked. Use ChatGPT's data export or copy the page source manually.");
-      }
-      return;
+    } else if (supportedMobileProtocol) {
+      mobileCaptureWarning = "The embedded response type is unsupported; trying rendered-message capture instead.";
     }
   }
   if (isStreaming()) {
@@ -557,7 +618,7 @@ export const CHATGPT_DOM_CAPTURE_SCRIPT = String.raw`(async function () {
 
   function updatePanel(phase) {
     var elapsed = Math.round((performance.now() - started) / 1000);
-    panel.status.textContent = phase + "\n"
+    panel.status.textContent = (mobileCaptureWarning ? mobileCaptureWarning + "\n" : "") + phase + "\n"
       + messageStore.size + " captured messages · " + iteration + " scroll passes · "
       + elapsed + "s elapsed\n"
       + "Top stability: " + topStability + "/" + REQUIRED_TOP_PASSES
@@ -711,7 +772,8 @@ export const CHATGPT_DOM_CAPTURE_SCRIPT = String.raw`(async function () {
     var blobUrl = URL.createObjectURL(new Blob([docHtml], { type: "text/html;charset=utf-8" }));
     panel.download.href = blobUrl;
     panel.download.download = "chatgpt-conversation-capture.html";
-    panel.status.textContent = (complete ? "Full history verified." : "Partial capture — review the warning.")
+    panel.status.textContent = (mobileCaptureWarning ? mobileCaptureWarning + "\n" : "")
+      + (complete ? "Full history verified." : "Partial capture — review the warning.")
       + "\n" + messages.length + " messages · " + iteration + " scroll passes."
       + (stopReason ? "\nReason: " + stopReason : "")
       + (finalGaps.length ? "\nOrdinal gaps: " + finalGaps.map(function (gap) { return gap.from + "–" + gap.to; }).join(", ") : "")
@@ -854,7 +916,8 @@ export const CHATGPT_DOM_CAPTURE_SCRIPT = String.raw`(async function () {
         panel.close.hidden = false;
       }
     } else if (!messageStore.size) {
-      panel.status.textContent = "No message content could be captured. Try again after the conversation finishes loading, or use a ChatGPT data export.";
+      panel.status.textContent = (mobileCaptureWarning ? mobileCaptureWarning + "\n" : "")
+        + "No message content could be captured. Try again after the conversation finishes loading, or use a ChatGPT data export.";
       panel.cancel.hidden = true;
       panel.close.hidden = false;
     }
