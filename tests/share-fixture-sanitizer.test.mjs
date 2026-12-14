@@ -38,6 +38,9 @@ const successPayload = {
     ],
   },
   request_id: "PRIVATE_REQUEST_ID",
+  requestId: 987654321,
+  account_id: 123456789,
+  createdAt: 1765728000000,
   "someone@example.com": "PRIVATE_DYNAMIC_KEY_VALUE",
   source_url: "https://private.example/share",
 };
@@ -54,6 +57,7 @@ test("sanitizer removes identifiers, URLs and transcript text while retaining me
     "PRIVATE_ASSISTANT_MESSAGE_ID", "PRIVATE_EMAIL", "someone@example.com",
     "PRIVATE_TOKEN", "PRIVATE_REQUEST_ID", "PRIVATE_SESSION_TOKEN",
     "PRIVATE_DYNAMIC_KEY_VALUE", "someone@example.com", "https://private.example", "private link",
+    "987654321", "123456789", "1765728000000",
   ]) {
     assert.equal(result.html.includes(secret), false, "leaked value: " + secret);
   }
@@ -98,6 +102,7 @@ test("sanitizer reduces a not_found response to protocol, error kind and observe
   assert.equal(result.manifest.expected.errorCode, "UPSTREAM_UNAVAILABLE");
   assert.equal(result.manifest.expected.responseStatus, 503);
   assert.equal(result.manifest.expected.failedEntityStatus, 503);
+  assert.ok(result.html.includes('"status": 503'));
   assert.equal(result.html.includes("PRIVATE_"), false);
   assert.equal(result.html.includes("private.example"), false);
   assert.equal(result.html.includes("requestId"), false);

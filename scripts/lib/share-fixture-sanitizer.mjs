@@ -151,8 +151,8 @@ function sanitizeMarkdown(source, state) {
 function sanitizeValue(value, key, state) {
   if (value === null || typeof value === "boolean") return value;
   if (typeof value === "number") {
-    if (/timestamp|created_at|updated_at|modified_at|expires|date/i.test(key)) return 0;
-    return value;
+    if (key === "status" || key === "width" || key === "height") return value;
+    return 0;
   }
   if (typeof value === "string") {
     if (key === "conversationSourceProtocol") return value === "2" ? "2" : value;
