@@ -33,10 +33,10 @@ test("local share HTML import preserves message order through print preview and 
   await page.locator("#captured-html-file").setInputFiles(fixturePath);
   await expect(page.getByText("Structured conversation extracted (partial snapshot)", { exact: true })).toBeVisible();
   await expect(page.getByText("4 prototype message(s)", { exact: false })).toBeVisible();
-  // Each of the two repeated prompts is shown once in the probe list and once in the normalized preview.
+  // Each repeated prompt appears in both the probe list and normalized preview.
   await expect(page.getByText("DUPLICATE_PROMPT_MARKER", { exact: true })).toHaveCount(4);
-  await expect(page.getByText("ASSISTANT_START_MARKER", { exact: false })).toBeVisible();
-  await expect(page.getByText("FINAL_PDF_MARKER_004", { exact: false })).toBeVisible();
+  await expect(page.getByText("ASSISTANT_START_MARKER", { exact: false }).first()).toBeVisible();
+  await expect(page.getByText("FINAL_PDF_MARKER_004", { exact: false }).first()).toBeVisible();
 
   const popupPromise = page.waitForEvent("popup");
   await page.getByRole("button", { name: "Open print preview / Save as PDF" }).click();
