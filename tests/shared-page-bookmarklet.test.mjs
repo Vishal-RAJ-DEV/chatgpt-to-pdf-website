@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import vm from "node:vm";
+import { performance } from "node:perf_hooks";
+import { TextEncoder } from "node:util";
 import { parseHTML } from "linkedom";
 import { CHATGPT_CAPTURE_BOOKMARKLET } from "../src/lib/extractors/shared-page-bookmarklet.ts";
 import { extractSharedConversation } from "../src/lib/extractors/shared-page-import.ts";
