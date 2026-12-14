@@ -1,0 +1,135 @@
+import { test, expect } from "@playwright/test";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+const source = readFileSync(fileURLToPath(new URL("../../src/lib/extractors/shared-page-capture-script.ts", import.meta.url)), "utf8");
+const scriptMatch = /CHATGPT_DOM_CAPTURE_SCRIPT = String\.raw\x60([\s\S]*?)\x60;/.exec(source);
+if (!scriptMatch) throw new Error("Could not load the production ChatGPT capture script.");
+const captureScript = scriptMatch[1];
+
+const share = "https://chatgpt.com/share/6adfb5d3-f814-83ee-9e27-ae27a037d94f";
+const totalMessages = 48;
+const stride = 260;
+const fixture = `<!doctype html><html><head><title>Virtualized capture fixture - ChatGPT</title>
+<style>
+  html,body { margin:0; padding:0; }
+  #viewport { height:420px; width:900px; overflow-y:auto; position:relative; }
+  #main { position:relative; width:860px; }
+  .turn { position:absolute; left:0; width:840px; height:${stride}px; box-sizing:border-box; padding:12px; }
+</style></head><body>
+<div id="viewport"><main id="main"></main></div>
+<script>
+(function () {
+  const total = ${totalMessages};
+  const stride = ${stride};
+  const viewport = document.getElementById("viewport");
+  const main = document.getElementById("main");
+  main.style.height = (total * stride) + "px";
+  let pending;
+  function renderWindow() {
+    const first = Math.max(0, Math.floor(viewport.scrollTop / stride) - 2);
+    const last = Math.min(total - 1, Math.ceil((viewport.scrollTop + viewport.clientHeight) / stride) + 2);
+    const fragment = document.createDocumentFragment();
+    for (let index = first; index <= last; index++) {
+      const article = document.createElement("article");
+      article.className = "turn";
+      article.style.top = (index * stride) + "px";
+      article.dataset.messageAuthorRole = index % 2 ? "assistant" : "user";
+      article.dataset.messageId = "message-" + index;
+      article.dataset.testid = "conversation-turn-" + index;
+      article.innerHTML = "<p>MARKER_" + index + " This message must be retained in the full export.</p>";
+      fragment.appendChild(article);
+    }
+    main.replaceChildren(fragment);
+  }
+  viewport.addEventListener("scroll", function () {
+    clearTimeout(pending);
+    pending = setTimeout(renderWindow, 8);
+  });
+  viewport.scrollTop = stride * Math.floor(total / 2);
+  renderWindow();
+  window.__captureFixture = { initialTop: viewport.scrollTop, total: total };
+})();
+</script></body></html>`;
+
+test("full capture scans virtualized history, verifies continuity, and restores the original viewport", async ({ browser }) => {
+  const context = await browser.newContext({ permissions: ["clipboard-read", "clipboard-write"] });
+  const page = await context.newPage();
+  await page.route("https://chatgpt.com/share/**", route => route.fulfill({
+    status: 200,
+    contentType: "text/html",
+    body: fixture,
+  }));
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: async text => { window.__chatpdfCapturedHtml = text; } },
+    });
+  });
+  await page.goto(share);
+  const originalTop = await page.evaluate(() => window.__captureFixture.initialTop);
+  await page.addScriptTag({ content: captureScript });
+
+  await expect(page.locator("#chatpdf-capture-copy")).toBeVisible({ timeout: 90_000 });
+  await page.locator("#chatpdf-capture-copy").click();
+  await expect(page.locator("#chatpdf-capture-copy")).toHaveText("Copied");
+
+  const result = await page.evaluate(() => {
+    const html = window.__chatpdfCapturedHtml;
+    const parsed = new DOMParser().parseFromString(html, "text/html");
+    const messages = Array.from(parsed.querySelectorAll("[data-message-author-role]"));
+    const diagnostics = JSON.parse(decodeURIComponent(
+      parsed.querySelector('meta[name="chatpdf-capture-diagnostics"]').content
+    ));
+    const viewport = document.getElementById("viewport");
+    return {
+      count: messages.length,
+      ids: messages.map(message => message.getAttribute("data-message-id")),
+      text: messages.map(message => message.textContent),
+      diagnostics,
+      restoredTop: viewport.scrollTop,
+      htmlLength: html.length,
+    };
+  });
+
+  expect(result.count).toBe(totalMessages);
+  expect(result.ids).toEqual(Array.from({ length: totalMessages }, (_, index) => "user:message-" + index).map((id, index) => index % 2 ? "assistant:message-" + index : id));
+  expect(result.text).toHaveLength(totalMessages);
+  for (let index = 0; index < totalMessages; index++) {
+    expect(result.text[index]).toContain("MARKER_" + index);
+  }
+  expect(result.diagnostics.state).toBe("complete");
+  expect(result.diagnostics.verifiedBeginning).toBe(true);
+  expect(result.diagnostics.verifiedEnd).toBe(true);
+  expect(result.diagnostics.continuityVerified).toBe(true);
+  expect(result.diagnostics.unresolvedGaps).toBe(0);
+  expect(result.diagnostics.topStabilityPasses).toBeGreaterThanOrEqual(3);
+  expect(result.diagnostics.tailStabilityPasses).toBeGreaterThanOrEqual(2);
+  expect(Math.abs(result.restoredTop - originalTop)).toBeLessThan(stride * 2);
+  await context.close();
+});
+
+test("a cancelled scan is exported as known-partial with an explicit reason", async ({ browser }) => {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await page.route("https://chatgpt.com/share/**", route => route.fulfill({ status: 200, contentType: "text/html", body: fixture }));
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: async text => { window.__chatpdfCapturedHtml = text; } },
+    });
+  });
+  await page.goto(share);
+  await page.addScriptTag({ content: captureScript });
+  await expect(page.locator("#chatpdf-capture-cancel")).toBeVisible();
+  await page.locator("#chatpdf-capture-cancel").click();
+  await expect(page.locator("#chatpdf-capture-copy")).toBeVisible({ timeout: 30_000 });
+  await page.locator("#chatpdf-capture-copy").click();
+  const diagnostics = await page.evaluate(() => {
+    const parsed = new DOMParser().parseFromString(window.__chatpdfCapturedHtml, "text/html");
+    return JSON.parse(decodeURIComponent(parsed.querySelector('meta[name="chatpdf-capture-diagnostics"]').content));
+  });
+  expect(diagnostics.state).toBe("known-partial");
+  expect(diagnostics.reason).toBe("user-cancelled");
+  await context.close();
+});
