@@ -72,14 +72,14 @@ export function SharedLinkLab() {
     }
     try {
       if (sample.length > 8_000_000) throw new Error("HTML samples must be 8 MB or smaller.");
-      const capturedSource = /<meta\\s+name=['"]chatpdf-capture-source['"]\\s+content=['"]([^'"]+)['"]/i.exec(sample)?.[1];
+      const capturedSource = /<meta\s+name=['"]chatpdf-capture-source['"]\s+content=['"]([^'"]+)['"]/i.exec(sample)?.[1];
       const sourceUrl = linkResult?.ok ? linkResult.canonicalUrl : capturedSource || "https://chatgpt.com/";
       const imported = extractSharedConversation(sample, sourceUrl);
       const pageProbe = inspectUserProvidedSharedHtml(sample);
       setExtraction(imported);
       setProbe({
         ...pageProbe,
-        kind: "static-markup",
+        kind: "payload-imported",
         title: imported.conversation.title,
         messages: imported.conversation.messages.map(message => ({ role: message.role, text: message.plainText })),
         warnings: imported.warnings,
