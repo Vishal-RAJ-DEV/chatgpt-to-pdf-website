@@ -66,7 +66,7 @@ test("upstream 503 is shown as an availability failure with deliberate retry", a
   await page.locator("#shared-link").fill(url);
   await page.getByRole("button", { name: "Convert shared link to PDF" }).click();
 
-  const alert = page.getByRole("alert");
+  const alert = page.locator('[role="alert"][aria-live="polite"]').filter({ hasText: "ChatGPT could not provide this share" });
   await expect(alert.getByText("ChatGPT could not provide this share", { exact: true })).toBeVisible();
   await expect(alert).toContainText("upstream server error");
   await expect(alert).toContainText("HTTP 502");
@@ -110,7 +110,7 @@ for (const scenario of [
 ]) {
   test(scenario.name, async ({ page }) => {
     await inspectWith(page, scenario.status, failedRetrieval(scenario.code, "Fixture failure message."));
-    const alert = page.getByRole("alert");
+    const alert = page.locator('[role="alert"][aria-live="polite"]').filter({ hasText: scenario.title });
     await expect(alert.getByText(scenario.title, { exact: true })).toBeVisible();
     await expect(alert).toContainText(scenario.expected);
     await expect(alert).toContainText(scenario.code);
@@ -129,7 +129,8 @@ test("disabled server retrieval is explicit and routes users to browser-local ca
     nextStep: "browser-capture"
   });
 
-  await expect(page.getByRole("alert").getByText("Server retrieval is disabled", { exact: true })).toBeVisible();
+  await expect(page.locator('[role="alert"][aria-live="polite"]').filter({ hasText: "Server retrieval is disabled" })
+    .getByText("Server retrieval is disabled", { exact: true })).toBeVisible();
   await expect(page.getByText("Capture the open conversation (without a server)", { exact: true })).toBeVisible();
   await expect(page.getByText("Nothing is fetched from ChatGPT by this website's server.", { exact: false })).toBeVisible();
 });
@@ -141,7 +142,7 @@ test("invalid share URLs show validation guidance instead of an import failure",
     message: "The link must come from chatgpt.com."
   });
 
-  await expect(page.getByRole("alert").getByText("Only ChatGPT share links are supported", { exact: true })).toBeVisible();
+  await expect(page.locator('[role="alert"][aria-live="polite"]').getByText("Only ChatGPT share links are supported", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Retry import" })).toHaveCount(0);
 });
 
