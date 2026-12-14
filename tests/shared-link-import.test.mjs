@@ -84,7 +84,7 @@ test("API retrieval returns a conversation the client can send to PDF controls",
     assert.equal(response.headers.get("cache-control"),"no-store");
     globalThis.fetch = async()=>new Response("blocked",{status:403});
     const blocked=await POST(new Request("https://example.test/api/shared-link/inspect",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({url,retrieve:true})}));
-    assert.equal(blocked.status,422);
+    assert.equal(blocked.status,502);
     assert.equal((await blocked.json()).conversionReady,false);
   } finally {
     globalThis.fetch=original;
