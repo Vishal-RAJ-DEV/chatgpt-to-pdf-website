@@ -205,9 +205,8 @@ test("Turbo Stream deferred promise lines resolve their flattened graph", () => 
     "share",
     { "_5": 6 },
     "serverResponse",
-    { "_7": 8 },
+    { "_7": 9 },
     "data",
-    9,
   ];
   const deferredFlat = encodeGraph(deferredConversation);
   const stream = JSON.stringify(rootFlat) + "\nP9:" + JSON.stringify(deferredFlat);
