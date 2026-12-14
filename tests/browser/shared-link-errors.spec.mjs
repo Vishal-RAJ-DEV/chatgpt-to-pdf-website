@@ -161,6 +161,7 @@ test("capture-source mismatch gives a file-specific recovery instruction", async
     buffer: Buffer.from("<!doctype html><html><head><meta name='chatpdf-capture-source' content='https://chatgpt.com/share/00000000-0000-4000-8000-000000000001'></head><body>Captured</body></html>")
   });
 
-  await expect(page.getByRole("alert").getByText("This capture belongs to a different share link", { exact: true })).toBeVisible();
-  await expect(page.getByRole("alert")).toContainText("Open the validated share link");
+  const captureAlert = page.getByRole("alert").filter({ hasText: "This capture belongs to a different share link" });
+  await expect(captureAlert.getByText("This capture belongs to a different share link", { exact: true })).toBeVisible();
+  await expect(captureAlert).toContainText("Open the validated share link");
 });
