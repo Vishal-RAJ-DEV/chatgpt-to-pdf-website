@@ -9,13 +9,13 @@ export type HtmlNode = DefaultTreeAdapterMap["node"];
 export type HtmlElement = DefaultTreeAdapterMap["element"];
 export type HtmlDocument = DefaultTreeAdapterMap["document"];
 
-export const MAX_HTML_LENGTH = 2_000_000;
+export const MAX_HTML_LENGTH = 8_000_000;
 export const MAX_TREE_DEPTH = 100;
 export const MAX_TREE_NODES = 75_000;
 
 export function parseHtmlTree(html: string): HtmlDocument {
   if (html.length > MAX_HTML_LENGTH) {
-    throw new Error("HTML sample exceeds the 2 MB local extraction limit.");
+    throw new Error("HTML sample exceeds the 8 MB local extraction limit.");
   }
   const doc = parse(html);
   let count = 0;
