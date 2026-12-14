@@ -366,10 +366,15 @@ function applyCaptureDiagnostics(
   const countMatches = diagnostics.collectedMessages === imported.conversation.messageCount;
   const hasVerifiedCompletion = diagnostics.state === "complete"
     && countMatches
+    && diagnostics.uniqueParsedMessages === imported.conversation.messageCount
+    && (diagnostics.topStabilityPasses ?? 0) >= 3
+    && (diagnostics.tailStabilityPasses ?? 0) >= 2
     && diagnostics.verifiedBeginning === true
     && diagnostics.verifiedEnd === true
     && diagnostics.continuityVerified === true
+    && (diagnostics.gapsDetected ?? 0) >= (diagnostics.gapsRecovered ?? 0)
     && (diagnostics.unresolvedGaps ?? 0) === 0
+    && (diagnostics.noProgressPasses ?? 0) < 6
     && imported.conversation.messages.every(message => message.identityQuality === "strong");
 
   const state = hasVerifiedCompletion ? "complete" : "known-partial";
