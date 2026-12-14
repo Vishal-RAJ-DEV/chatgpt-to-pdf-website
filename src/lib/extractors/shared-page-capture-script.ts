@@ -237,7 +237,9 @@ export const CHATGPT_DOM_CAPTURE_SCRIPT = String.raw`(async function () {
     return { continuous: overlap > 0, overlap: overlap, gaps: [] };
   }
   function scrollRange(element) {
-    return Math.max(0, element.scrollHeight - (element.clientHeight || window.innerHeight || 720));
+    var height = Number(element.scrollHeight) || 0;
+    var viewport = Number(element.clientHeight) || Number(window.innerHeight) || 720;
+    return Math.max(0, height - viewport);
   }
   function usesNegativeScroll(element) {
     var original = element.scrollTop;
@@ -371,31 +373,6 @@ export const CHATGPT_DOM_CAPTURE_SCRIPT = String.raw`(async function () {
   function isStreaming() {
     return Array.prototype.some.call(document.querySelectorAll(STREAMING_SELECTOR), isVisible);
   }
-  function snapshotSignature(snapshot) {
-    return snapshot.ids.join("|");
-  }
-  function updateMessageStore(candidate, iteration, store, order, state) {
-    var record = createMessageRecord(candidate);
-    if (!record) return { added: 0, updated: 0, skipped: 1, bytesDelta: 0, id: null };
-    var previous = store.get(record.id);
-    if (previous) {
-      if (record.textLength > previous.textLength || (record.textLength === previous.textLength && record.html.length > previous.html.length)) {
-        if (previous.textLength > record.textLength && previous.text.indexOf(record.text) >= 0) {
-          return { added: 0, updated: 0, skipped: 1, bytesDelta: 0, id: record.id };
-        }
-        var delta = new TextEncoder().encode(record.html).length - previous.bytes;
-        record.bytes = new TextEncoder().encode(record.html).length;
-        store.set(record.id, record);
-        state.totalBytes += delta;
-        return { added: 0, updated: 1, skipped: 0, bytesDelta: delta, id: record.id };
-      }
-      return { added: 0, updated: 0, skipped: 1, bytesDelta: 0, id: record.id };
-    }
-    record.bytes = new TextEncoder().encode(record.html).length;
-    store.set(record.id, record);
-    state.totalBytes += record.bytes;
-    return { added: 1, updated: 0, skipped: 0, bytesDelta: record.bytes, id: record.id };
-  }
   function createPanel() {
     var panel = document.createElement("div");
     panel.id = "chatpdf-full-capture-panel";
@@ -503,7 +480,7 @@ export const CHATGPT_DOM_CAPTURE_SCRIPT = String.raw`(async function () {
   var duplicateCandidatesSkipped = 0;
   var previousBatch = null;
   var tailIds = [];
-  var waitIndex = 0;
+  var recoveryTarget = null;
   var messageStore = new Map();
   var observedIds = new Set();
   var order = [];
@@ -545,6 +522,7 @@ export const CHATGPT_DOM_CAPTURE_SCRIPT = String.raw`(async function () {
     panel.bar.style.width = (range > 0 ? Math.max(0, Math.min(100, (1 - position / range) * 100)) : 100) + "%";
   }
   function assertCaptureCanContinue() {
+    if (stopReason) return false;
     if (cancelled) { stopReason = "user-cancelled"; return false; }
     if (location.origin + location.pathname + location.search !== capturedIdentity) { stopReason = "page-changed"; return false; }
     if (isStreaming()) { stopReason = "streaming-started"; return false; }
@@ -592,7 +570,6 @@ export const CHATGPT_DOM_CAPTURE_SCRIPT = String.raw`(async function () {
         record.bytes = bytes;
         messageStore.set(record.id, record);
         state.totalBytes += bytes;
-        order.push(record.id);
         added++;
       }
       ids.push(record.id);
@@ -707,7 +684,6 @@ export const CHATGPT_DOM_CAPTURE_SCRIPT = String.raw`(async function () {
     var newestBefore = latest.newestId;
     while (tailStability < REQUIRED_TAIL_PASSES && assertCaptureCanContinue()) {
       iteration++;
-      var bottomBefore = Math.max(0, scrollRange(scrollElement) - scrollPosition(scrollElement, negativeScroll)) <= BOTTOM_TOLERANCE;
       var targetBottom = scrollRange(scrollElement);
       await waitAndSettle(targetBottom, 280, SETTLE_MS);
       if (!assertCaptureCanContinue()) break;
@@ -730,6 +706,12 @@ export const CHATGPT_DOM_CAPTURE_SCRIPT = String.raw`(async function () {
       var oldestBefore = order[0];
       var heightBefore = scrollElement.scrollHeight;
       if (topBefore <= TOP_TOLERANCE) {
+        if (recoveryTarget) {
+          stopReason = "unresolved-gap";
+          continuityVerified = false;
+          unresolvedGaps = Math.max(1, unresolvedGaps);
+          break;
+        }
         var topWait = topStability === 0 ? 650 : (topStability === 1 ? 1000 : 1500);
         await waitForMutation(scrollElement, topWait);
         await wait(80);
@@ -749,52 +731,62 @@ export const CHATGPT_DOM_CAPTURE_SCRIPT = String.raw`(async function () {
       }
 
       var viewportHeight = scrollElement.clientHeight || window.innerHeight || 720;
-      var requestedTop = Math.max(0, topBefore - viewportHeight * FAST_RATIO);
-      var waitTime = FAST_WAITS[Math.min(adaptiveWait, FAST_WAITS.length - 1)];
-      updatePanel("Loading older messages...");
-      await waitAndSettle(requestedTop, waitTime, SETTLE_MS);
+      var mode = recoveryTarget ? "recovery" : "turbo";
+      var ratio = mode === "recovery" ? RECOVERY_RATIO : FAST_RATIO;
+      var requestedTop = Math.max(0, topBefore - viewportHeight * ratio);
+      var waitTime = mode === "recovery"
+        ? RECOVERY_WAIT
+        : FAST_WAITS[Math.min(adaptiveWait, FAST_WAITS.length - 1)];
+      updatePanel(mode === "recovery" ? "Recovering a possible gap with smaller overlapping steps..." : "Loading older messages...");
+      await waitAndSettle(requestedTop, waitTime, mode === "recovery" ? 140 : SETTLE_MS);
       if (!assertCaptureCanContinue()) break;
       latest = captureSnapshot();
       var continuity = checkContinuity(previousBatch, latest.snapshot);
       var moved = Math.abs(scrollPosition(scrollElement, negativeScroll) - topBefore) > TOP_TOLERANCE;
       var meaningful = latest.added > 0 || latest.updated > 0 || oldestBefore !== order[0];
 
-      if (!continuity.continuous) {
+      if (mode === "turbo" && !continuity.continuous) {
         gapsDetected++;
         unresolvedGaps = Math.max(1, unresolvedGaps);
         continuityVerified = false;
-        updatePanel("Recovering a possible gap with smaller overlapping steps...");
-        await waitAndSettle(topBefore, 280, 80);
+        recoveryTarget = latest.snapshot;
+        adaptiveWait = Math.min(adaptiveWait + 1, FAST_WAITS.length - 1);
+        await waitAndSettle(topBefore, RECOVERY_WAIT, 100);
         if (!assertCaptureCanContinue()) break;
-        var recoveryTop = Math.max(0, topBefore - viewportHeight * RECOVERY_RATIO);
-        await waitAndSettle(recoveryTop, RECOVERY_WAIT, 140);
-        if (!assertCaptureCanContinue()) break;
-        var recovered = captureSnapshot();
-        var recoveryContinuity = checkContinuity(previousBatch, recovered.snapshot);
-        if (recoveryContinuity.continuous) {
-          gapsRecovered++;
-          unresolvedGaps = Math.max(0, unresolvedGaps - 1);
-          continuityVerified = unresolvedGaps === 0;
-          latest = recovered;
-          previousBatch = recovered.snapshot;
-          adaptiveWait = 0;
+        captureSnapshot();
+        updatePanel("Gap suspected. Rolling back and retrying with smaller overlapping steps...");
+        continue;
+      }
+
+      if (mode === "recovery") {
+        if (continuity.continuous) {
+          previousBatch = latest.snapshot;
           noProgress = 0;
+          var bridge = checkContinuity(latest.snapshot, recoveryTarget);
+          if (bridge.continuous) {
+            gapsRecovered++;
+            unresolvedGaps = Math.max(0, unresolvedGaps - 1);
+            continuityVerified = unresolvedGaps === 0;
+            recoveryTarget = null;
+            adaptiveWait = 0;
+          }
         } else {
-          continuityVerified = false;
-          previousBatch = recovered.snapshot;
-          latest = recovered;
-          adaptiveWait = Math.min(adaptiveWait + 1, FAST_WAITS.length - 1);
+          noProgress = meaningful ? 0 : noProgress + 1;
         }
       } else {
         previousBatch = latest.snapshot;
-        adaptiveWait = 0;
+        adaptiveWait = continuity.continuous ? 0 : Math.min(adaptiveWait + 1, FAST_WAITS.length - 1);
+        noProgress = meaningful || moved ? 0 : noProgress + 1;
       }
 
       var movedAfter = Math.abs(scrollPosition(scrollElement, negativeScroll) - topBefore) > TOP_TOLERANCE;
-      if (meaningful || moved || movedAfter) noProgress = 0;
-      else noProgress++;
+      if (mode === "recovery" && (meaningful || moved || movedAfter)) noProgress = 0;
       if (noProgress >= NO_PROGRESS_LIMIT && scrollPosition(scrollElement, negativeScroll) > TOP_TOLERANCE) {
-        stopReason = "no-progress";
+        stopReason = recoveryTarget ? "unresolved-gap" : "no-progress";
+        if (recoveryTarget) {
+          continuityVerified = false;
+          unresolvedGaps = Math.max(1, unresolvedGaps);
+        }
       }
     }
 
