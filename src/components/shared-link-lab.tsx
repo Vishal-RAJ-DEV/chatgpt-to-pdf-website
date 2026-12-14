@@ -131,7 +131,7 @@ export function SharedLinkLab() {
             Paste a public shared link, open it in ChatGPT, and capture its embedded conversation data locally. Review the imported messages, then save a PDF in your browser.
           </p>
           <div className="mt-6 rounded-xl border border-[#dce7dc] bg-[#f7fbf7] p-4 text-[13px] leading-6 text-[#54725c]">
-            Server-side retrieval is disabled by default. The capture bookmarklet reads the share page only after you open it; it does not send the conversation to this website's server.
+            Server-side retrieval is disabled by default. The capture bookmarklet reads the share page only after you open it; it does not send the conversation to this website&apos;s server.
           </div>
         </div>
 
@@ -204,7 +204,7 @@ export function SharedLinkLab() {
                 </button>
               </div>
               {captureNotice && <p role="status" className="mt-3 text-xs text-[#476651]">{captureNotice}</p>}
-              <p className="mt-3 text-xs text-[#827d5d]">An embedded transcript payload is preferred when available. DOM-only captures can omit older virtualized messages and are marked as possibly partial. Nothing is fetched from ChatGPT by this website's server unless server retrieval is explicitly enabled on a permitted host.</p>
+              <p className="mt-3 text-xs text-[#827d5d]">An embedded transcript payload is preferred when available. DOM-only captures can omit older virtualized messages and are marked as possibly partial. Nothing is fetched from ChatGPT by this website&apos;s server unless server retrieval is explicitly enabled on a permitted host.</p>
             </div>
           )}
 
