@@ -38,14 +38,14 @@ test("capture waits for delayed conversation mutations during final history veri
       if (!status || status.dataset.settleObserverInstalled === "true") return;
       status.dataset.settleObserverInstalled = "true";
       let lastText = status.textContent || "";
-      let verificationPasses = 0;
+      let delayedMutationScheduled = false;
       const statusObserver = new MutationObserver(() => {
         const currentText = status.textContent || "";
         if (currentText === lastText) return;
         lastText = currentText;
-        if (!currentText.startsWith("Verifying the beginning of the conversation...")) return;
-        verificationPasses++;
-        if (verificationPasses !== 2) return;
+        if (delayedMutationScheduled
+          || !currentText.startsWith("Verifying the beginning of the conversation...")) return;
+        delayedMutationScheduled = true;
 
         window.setTimeout(() => {
           const viewport = document.getElementById("viewport");
