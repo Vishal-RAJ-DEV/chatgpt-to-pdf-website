@@ -85,7 +85,16 @@ test("API retrieval returns a conversation the client can send to PDF controls",
     globalThis.fetch = async()=>new Response("blocked",{status:403});
     const blocked=await POST(new Request("https://example.test/api/shared-link/inspect",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({url,retrieve:true})}));
     assert.equal(blocked.status,502);
-    assert.equal((await blocked.json()).conversionReady,false);
+    const blockedResult = await blocked.json();
+    assert.equal(blockedResult.conversionReady,false);
+    assert.equal(blockedResult.code,"SHARE_UNAVAILABLE");
+
+    globalThis.fetch = async()=>new Response("upstream failure",{status:503});
+    const upstream=await POST(new Request("https://example.test/api/shared-link/inspect",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({url,retrieve:true})}));
+    assert.equal(upstream.status,502);
+    const upstreamResult=await upstream.json();
+    assert.equal(upstreamResult.conversionReady,false);
+    assert.equal(upstreamResult.code,"UPSTREAM_UNAVAILABLE");
   } finally {
     globalThis.fetch=original;
     if (originalFlag === undefined) delete process.env.SHARED_LINK_SERVER_FETCH_ENABLED;
