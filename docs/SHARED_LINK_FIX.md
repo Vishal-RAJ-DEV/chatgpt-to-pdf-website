@@ -89,3 +89,19 @@ It includes:
 The capture writes bounded diagnostics to a local HTML meta tag. The importer accepts `complete` only when the reported count matches the parsed message count, all message identities are strong, top/tail and continuity checks passed, and no unresolved gaps remain. Count mismatches, weak IDs, cancellations, timeouts and unresolved gaps are downgraded to `known-partial`.
 
 See [Phase 2 long-thread capture](PHASE_2_FULL_CAPTURE.md) for the collector and verification contract. This remains a client-side DOM adaptation, not a guarantee that every future ChatGPT renderer can be collected.
+
+
+
+## Phase 3 — import-to-print parity acceptance
+
+Phase 3 adds a manifest-driven validator and Chromium integration test. The validator runs the existing local parser and print preparation boundary against the same fixture, checking ordered IDs and roles, content markers or digests, rich-block types, and transcript preservation into the print payload. The browser test imports a captured HTML file through the local file-import UI and checks the generated PDF for duplicate-message preservation, rich code/list content, and ordered markers.
+
+The committed protocol-2 fixture is deliberately **synthetic**. It is not a captured ChatGPT page and is not evidence of current live schema compatibility. A sanitized live capture must be compared against the original source transcript and reviewed in the preview/PDF before it can pass the live gate. See [Phase 3 import-to-print parity](PHASE_3_IMPORT_PRINT_PARITY.md).
+
+Run the fixture check with:
+
+~~~bash
+npm run validate:share-fixture -- tests/fixtures/share-mobile-v2.synthetic.html tests/fixtures/share-mobile-v2.synthetic.manifest.json
+~~~
+
+Use --require-live with a sanitized capture and its manifest to enforce the evidence requirements.

@@ -57,3 +57,9 @@ The old 2 MB ceiling was raised to a bounded 8 MB candidate limit in the local p
 ## Revisit criteria
 
 Do not call automatic share-link conversion production-ready until a sanitized current share fixture is tested, imported counts/order are compared to the visible source, PDF content is inspected, upstream failure handling is verified, and the hosting/deployment approach is approved.
+
+
+## Phase 3 acceptance status
+
+A reproducible fixture validator now checks the actual local importer and print-job handoff, and a Chromium test exercises the local HTML-file import through generated PDF. The committed protocol-2 fixture is synthetic. It is intentionally not presented as evidence of a current ChatGPT response schema. A sanitized live capture with a matching SHA-256 manifest and manual message-count/order, preview, and PDF review remains an outstanding acceptance requirement. See PHASE_3_IMPORT_PRINT_PARITY.md.
+

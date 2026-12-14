@@ -14,7 +14,8 @@
     "typecheck": "tsc --noEmit",
     "test": "node --import tsx --test tests/*.test.mjs",
     "check": "npm run test && npm run typecheck && npm run lint && npm run build",
-    "test:browser": "playwright test"
+    "test:browser": "playwright test",
+    "validate:share-fixture": "node --import tsx scripts/validate-share-fixture.mjs"
   },
   "dependencies": {
     "acorn": "^8.19.0",
