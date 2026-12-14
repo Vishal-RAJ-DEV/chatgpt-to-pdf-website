@@ -218,6 +218,51 @@ test("Turbo Stream deferred promise lines resolve their flattened graph", () => 
 });
 
 
+test("malformed, duplicate, and missing required deferred slots fail closed", () => {
+  const rootFlat = [
+    { "_1": 2 },
+    "loaderData",
+    { "_3": 4 },
+    "share",
+    { "_5": 6 },
+    "serverResponse",
+    { "_7": 9 },
+    "data",
+  ];
+  const validDeferred = JSON.stringify(encodeGraph({
+    title: "Deferred failure fixture",
+    linear_conversation: [
+      { message: message("u-1", "user", "Question.") },
+      { message: message("a-1", "assistant", "Answer.") },
+    ],
+  }));
+  const rootLine = JSON.stringify(rootFlat);
+
+  const malformed = "<html><body><script>streamController.enqueue("
+    + JSON.stringify(rootLine + "\nP9:{invalid-json")
+    + ");</script></body></html>";
+  assert.throws(
+    () => extractSharedConversation(malformed, url),
+    error => error.code === "INVALID_SHARE_PAYLOAD",
+  );
+
+  const duplicate = "<html><body><script>streamController.enqueue("
+    + JSON.stringify(rootLine + "\nP9:" + validDeferred + "\nP9:" + validDeferred)
+    + ");</script></body></html>";
+  assert.throws(
+    () => extractSharedConversation(duplicate, url),
+    error => error.code === "INVALID_SHARE_PAYLOAD",
+  );
+
+  const missing = "<html><body><script>streamController.enqueue("
+    + JSON.stringify(rootLine)
+    + ");</script></body></html>";
+  assert.throws(
+    () => extractSharedConversation(missing, url),
+    error => error.code === "INVALID_SHARE_PAYLOAD",
+  );
+});
+
 test("full browser-capture diagnostics mark only verified stable histories complete", () => {
   const diagnostics = {
     state: "complete",
