@@ -38,6 +38,7 @@ const successPayload = {
     ],
   },
   request_id: "PRIVATE_REQUEST_ID",
+  "someone@example.com": "PRIVATE_DYNAMIC_KEY_VALUE",
   source_url: "https://private.example/share",
 };
 
@@ -52,7 +53,7 @@ test("sanitizer removes identifiers, URLs and transcript text while retaining me
     "PRIVATE_PROJECT_TITLE", "PRIVATE_CONVERSATION_ID", "PRIVATE_USER_MESSAGE_ID",
     "PRIVATE_ASSISTANT_MESSAGE_ID", "PRIVATE_EMAIL", "someone@example.com",
     "PRIVATE_TOKEN", "PRIVATE_REQUEST_ID", "PRIVATE_SESSION_TOKEN",
-    "https://private.example", "private link",
+    "PRIVATE_DYNAMIC_KEY_VALUE", "someone@example.com", "https://private.example", "private link",
   ]) {
     assert.equal(result.html.includes(secret), false, "leaked value: " + secret);
   }

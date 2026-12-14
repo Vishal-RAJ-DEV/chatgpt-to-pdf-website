@@ -8,6 +8,7 @@ import { extractSharedConversation } from "../../src/lib/extractors/shared-page-
 
 const MAX_CAPTURE_BYTES = 8_000_000;
 const REDACTED_SHARE_URL = "https://chatgpt.com/share/00000000-0000-4000-8000-000000000003";
+const SAFE_PROPERTY_KEYS = new Set(["conversationSourceProtocol","kind","conversation","title","id","messages","author","role","recipient","content","content_type","parts","metadata","is_visually_hidden_from_conversation","channel","message_type","status","failedEntity","failed_entity","parent","mapping","current_node","linear_conversation","message","create_time","update_time","timestamp","weight","recipient_metadata","model_slug","format","type","language","name","mime_type","url","uri","asset","asset_pointer","file_id","image","video","audio","file","filename","width","height","alt","caption","text","markdown","code","source","size","duration","encoding","speaker","object","modality","finish_reason"]);
 const ID_KEYS = new Set([
   "id", "message_id", "conversation_id", "share_id", "user_id", "account_id",
   "parent", "current_node", "root", "node_id", "turn_id", "asset_id"
@@ -158,7 +159,7 @@ function sanitizeValue(value, key, state) {
     if (key === "kind") return value === "conversation" || value === "not_found" || SAFE_CONTENT_TYPES.has(value) ? value : "redacted-kind";
     if (key === "role") return SAFE_ROLES.has(value) ? value : "tool";
     if (key === "content_type") return SAFE_CONTENT_TYPES.has(value) ? value : "text";
-    if (key === "channel") return SAFE_CHANNELS.has(value) ? value : "other";
+    if (key === "channel") return /^[a-z0-9_-]{1,48}$/i.test(value) ? value.toLowerCase() : "other";
     if (key === "recipient") return value === "all" ? "all" : "redacted-recipient";
     if (key === "language") return /^[a-z0-9#+.-]{1,20}$/i.test(value) ? value.toLowerCase() : "text";
     if (key === "mime_type") return /^[a-z0-9.+-]+\/[a-z0-9.+-]+$/i.test(value) ? value.toLowerCase() : "application/octet-stream";
@@ -192,7 +193,8 @@ function sanitizeValue(value, key, state) {
         const safeKey = redactId(childKey, state);
         result[safeKey] = sanitizeValue(childValue, "mapping-entry", state);
       } else {
-        result[childKey] = sanitizeValue(childValue, childKey, state);
+        const safeKey = SAFE_PROPERTY_KEYS.has(childKey) ? childKey : "redacted_field_" + String(++state.field).padStart(4, "0");
+        result[safeKey] = sanitizeValue(childValue, childKey, state);
       }
     }
     return result;
@@ -340,7 +342,7 @@ export function sanitizeShareFixture({ html, capturedAt, httpStatus, captureMeth
     throw new Error("A conversation payload must be paired with a successful 2xx document response.");
   }
 
-  const state = { marker: 0, ids: new Map() };
+  const state = { marker: 0, field: 0, ids: new Map() };
   sanitizedPayload = sanitizeValue(sourcePayload, "", state);
   sanitizedPayload.conversationSourceProtocol = "2";
   sanitizedPayload.kind = "conversation";
