@@ -4,6 +4,7 @@ import vm from "node:vm";
 import { parseHTML } from "linkedom";
 import { CHATGPT_CAPTURE_BOOKMARKLET } from "../src/lib/extractors/shared-page-bookmarklet.ts";
 import { extractChatGPTConversationFromHtml } from "../src/lib/extractors/chatgpt-html-extractor.ts";
+import { extractSharedConversation } from "../src/lib/extractors/shared-page-import.ts";
 
 const share = "https://chatgpt.com/share/6adfb5d3-f814-83ee-9e27-ae27a037d94f";
 
@@ -58,4 +59,30 @@ test("rejects unrelated and private pages and HTML without messages", async () =
     assert.equal(result.copied, null);
     assert.match(result.alerts.join(" "), /ChatGPT capture:/);
   }
+});
+
+
+test("prefers and preserves the embedded mobile conversation payload", async () => {
+  const payload = {
+    conversationSourceProtocol: "2",
+    kind: "conversation",
+    conversation: {
+      title: "Embedded share",
+      messages: [
+        { id: "u-1", author: { role: "user" }, recipient: "all", content: { content_type: "text", parts: ["Question"] } },
+        { id: "a-1", author: { role: "assistant" }, recipient: "all", content: { content_type: "text", parts: ["Answer"] } },
+      ],
+    },
+  };
+  const markup = "<html><head><title>Embedded share - ChatGPT</title></head><body><main><p>Shell only</p></main><script id='__WEB_MOBILE_DATA__' type='application/json'>"
+    + JSON.stringify(payload)
+    + "</script></body></html>";
+  const result = await executeBookmarklet(markup);
+  assert.equal(result.alerts.length, 1);
+  assert.match(result.alerts[0], /embedded conversation payload/);
+  assert.match(result.copied, /__WEB_MOBILE_DATA__/);
+
+  const imported = extractSharedConversation(result.copied, share);
+  assert.equal(imported.conversation.title, "Embedded share");
+  assert.deepEqual(imported.conversation.messages.map(message => message.plainText), ["Question", "Answer"]);
 });
