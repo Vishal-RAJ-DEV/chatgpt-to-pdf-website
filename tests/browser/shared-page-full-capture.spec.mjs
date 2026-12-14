@@ -112,6 +112,66 @@ test("full capture scans virtualized history, verifies continuity, and restores 
   await context.close();
 });
 
+test("a skipped virtualized window is recovered with smaller overlapping steps", async ({ browser }) => {
+  const context = await browser.newContext({ permissions: ["clipboard-read", "clipboard-write"] });
+  const page = await context.newPage();
+  await page.route("https://chatgpt.com/share/**", route => route.fulfill({
+    status: 200,
+    contentType: "text/html",
+    body: fixture,
+  }));
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: async text => { window.__chatpdfCapturedHtml = text; } },
+    });
+  });
+  await page.goto(share);
+  await page.evaluate(() => {
+    const viewport = document.getElementById("viewport");
+    let lastTop = viewport.scrollTop;
+    let injected = false;
+    viewport.addEventListener("scroll", () => {
+      const currentTop = viewport.scrollTop;
+      if (!injected && currentTop < lastTop && lastTop - currentTop > 250) {
+        injected = true;
+        viewport.scrollTop = Math.max(0, currentTop - 1600);
+      }
+      lastTop = viewport.scrollTop;
+    }, { capture: true });
+  });
+  await page.addScriptTag({ content: captureScript });
+  await expect(page.locator("#chatpdf-capture-copy")).toBeVisible({ timeout: 90_000 });
+  await page.locator("#chatpdf-capture-copy").click();
+
+  const result = await page.evaluate(() => {
+    const parsed = new DOMParser().parseFromString(window.__chatpdfCapturedHtml, "text/html");
+    const messages = Array.from(parsed.querySelectorAll("[data-message-author-role]"));
+    const diagnostics = JSON.parse(decodeURIComponent(
+      parsed.querySelector('meta[name="chatpdf-capture-diagnostics"]').content
+    ));
+    return {
+      count: messages.length,
+      ids: messages.map(message => message.getAttribute("data-message-id")),
+      text: messages.map(message => message.textContent),
+      diagnostics,
+    };
+  });
+
+  expect(result.count).toBe(totalMessages);
+  expect(result.ids).toHaveLength(totalMessages);
+  expect(result.text).toHaveLength(totalMessages);
+  for (let index = 0; index < totalMessages; index++) {
+    expect(result.text[index]).toContain("MARKER_" + index);
+  }
+  expect(result.diagnostics.gapsDetected).toBeGreaterThanOrEqual(1);
+  expect(result.diagnostics.gapsRecovered).toBeGreaterThanOrEqual(1);
+  expect(result.diagnostics.unresolvedGaps).toBe(0);
+  expect(result.diagnostics.state).toBe("complete");
+  expect(result.diagnostics.continuityVerified).toBe(true);
+  await context.close();
+});
+
 test("a cancelled scan is exported as known-partial with an explicit reason", async ({ browser }) => {
   const context = await browser.newContext();
   const page = await context.newPage();
