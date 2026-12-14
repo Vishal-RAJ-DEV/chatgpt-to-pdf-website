@@ -39,7 +39,7 @@ export const CHATGPT_CAPTURE_BOOKMARKLET = `javascript:(async function(){
     await navigator.clipboard.writeText(html);
     alert(mobileJson
       ? "Copied the embedded conversation payload (" + copiedCount + " messages). Return to your PDF website and click Import captured conversation."
-      : "Copied " + copiedCount + " visible message markers. Return to your PDF website and click Import captured conversation. This DOM snapshot may be partial if older messages were not mounted.");
+      : "Copied " + copiedCount + " message markers from the visible DOM. Return to your PDF website and click Import captured conversation. This snapshot may be partial if older messages were not mounted.");
   } catch (error) {
     alert("ChatGPT capture: " + (error && error.message ? error.message : String(error)));
   }
