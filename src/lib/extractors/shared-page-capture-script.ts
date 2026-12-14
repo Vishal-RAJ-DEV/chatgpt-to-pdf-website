@@ -375,6 +375,24 @@ export const CHATGPT_DOM_CAPTURE_SCRIPT = String.raw`(async function () {
       window.dispatchEvent(new Event("scroll"));
     }
   }
+  function nodeTouchesConversationMessage(node) {
+    if (!node) return false;
+    var element = node.nodeType === 1 ? node : node.parentElement;
+    if (!element) return false;
+    if (typeof element.matches === "function" && element.matches(ROLE_SELECTOR)) return true;
+    if (typeof element.closest === "function" && element.closest(ROLE_SELECTOR)) return true;
+    return typeof element.querySelector === "function" && Boolean(element.querySelector(ROLE_SELECTOR));
+  }
+  function mutationTouchesConversationMessage(mutation) {
+    if (mutation.type === "attributes" || mutation.type === "characterData") {
+      return nodeTouchesConversationMessage(mutation.target);
+    }
+    if (mutation.type !== "childList") return false;
+    if (nodeTouchesConversationMessage(mutation.target)) return true;
+    var changedNodes = Array.prototype.slice.call(mutation.addedNodes)
+      .concat(Array.prototype.slice.call(mutation.removedNodes));
+    return changedNodes.some(nodeTouchesConversationMessage);
+  }
   function waitForMutationQuiet(root, timeoutMs, requestedQuietMs) {
     return new Promise(function (resolve) {
       var quietMs = typeof requestedQuietMs === "number" && Number.isFinite(requestedQuietMs)
@@ -400,8 +418,8 @@ export const CHATGPT_DOM_CAPTURE_SCRIPT = String.raw`(async function () {
         resolve(changed);
       }
 
-      observer = new MutationObserver(function () {
-        if (finished) return;
+      observer = new MutationObserver(function (mutations) {
+        if (finished || !mutations.some(mutationTouchesConversationMessage)) return;
         changed = true;
         if (firstMutationTimer !== null) {
           window.clearTimeout(firstMutationTimer);

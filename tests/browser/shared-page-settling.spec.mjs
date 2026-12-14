@@ -48,14 +48,10 @@ test("capture waits for delayed conversation mutations during final history veri
         delayedMutationScheduled = true;
 
         window.setTimeout(() => {
-          const viewport = document.getElementById("viewport");
-          const trigger = document.createElement("span");
-          trigger.hidden = true;
-          trigger.textContent = "non-content mutation";
-          viewport.appendChild(trigger);
+          const content = document.getElementById("assistant-content");
+          content.appendChild(document.createTextNode(" DELAYED_DOM_CHUNK_A"));
           window.setTimeout(() => {
-            document.getElementById("assistant-content")
-              .appendChild(document.createTextNode(" DELAYED_DOM_CHUNK"));
+            content.appendChild(document.createTextNode(" DELAYED_DOM_CHUNK_B"));
           }, 150);
         }, 0);
       });
@@ -79,7 +75,8 @@ test("capture waits for delayed conversation mutations during final history veri
     ));
     return { html, diagnostics };
   });
-  expect(captured.html).toContain("DELAYED_DOM_CHUNK");
+  expect(captured.html).toContain("DELAYED_DOM_CHUNK_A");
+  expect(captured.html).toContain("DELAYED_DOM_CHUNK_B");
   expect(captured.diagnostics.state).toBe("complete");
   expect(captured.diagnostics.verifiedBeginning).toBe(true);
   expect(captured.diagnostics.verifiedEnd).toBe(true);
