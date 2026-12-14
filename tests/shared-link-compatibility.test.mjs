@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { extractSharedConversation } from "../src/lib/extractors/shared-page-import.ts";
+import { retrieveSharedConversation } from "../src/lib/extractors/shared-link-import.ts";
 
 const url = "https://chatgpt.com/share/6ae00e67-ccd0-83ee-9e89-4dc44c105407";
 
@@ -159,5 +160,31 @@ test("a permitted local capture larger than 2 MB can still be parsed", () => {
   const html = mobileHtml(payload);
   assert.ok(html.length > 2_000_000);
   const result = extractSharedConversation(html, url);
+  assert.equal(result.conversation.messageCount, 2);
+});
+
+
+test("server fetch accepts a valid share page larger than the previous 2 MB cap", async () => {
+  const payload = {
+    conversationSourceProtocol: "2",
+    kind: "conversation",
+    conversation: {
+      title: "Large server fixture",
+      messages: [
+        message("u-1", "user", "Large server fixture."),
+        message("a-1", "assistant", "Imported above the old cap."),
+      ],
+    },
+    fixturePadding: "x".repeat(2_100_000),
+  };
+  const html = mobileHtml(payload);
+  assert.ok(new TextEncoder().encode(html).byteLength > 2_000_000);
+
+  const result = await retrieveSharedConversation(url, async target => {
+    assert.equal(target, url);
+    return new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8" } });
+  });
+
+  assert.equal(result.conversation.title, "Large server fixture");
   assert.equal(result.conversation.messageCount, 2);
 });
