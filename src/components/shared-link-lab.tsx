@@ -108,7 +108,8 @@ export function SharedLinkLab() {
       }
       if (captured.length > 8_000_000) throw new Error("Captured HTML exceeds the 8 MB limit.");
       const source = /<meta\s+name=['"]chatpdf-capture-source['"]\s+content=['"]([^'"]+)['"]/i.exec(captured)?.[1];
-      if (!linkResult?.ok || source !== linkResult.canonicalUrl) {
+      const normalizedSource = source ? source.replace(/\\/$/, "").toLowerCase() : "";
+      if (!linkResult?.ok || normalizedSource !== linkResult.canonicalUrl.toLowerCase()) {
         throw new Error("Clipboard capture is not from the shared link you validated. Open that link and run the bookmarklet there.");
       }
       setHtml(captured);
