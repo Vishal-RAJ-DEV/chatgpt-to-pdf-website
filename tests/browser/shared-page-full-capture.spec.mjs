@@ -135,7 +135,7 @@ test("a skipped virtualized window is recovered with smaller overlapping steps",
       const currentTop = viewport.scrollTop;
       if (!injected && currentTop < lastTop && lastTop - currentTop > 250) {
         injected = true;
-        viewport.scrollTop = Math.max(0, currentTop - 1600);
+        viewport.scrollTop = Math.max(0, currentTop - 2700);
       }
       lastTop = viewport.scrollTop;
     }, { capture: true });
