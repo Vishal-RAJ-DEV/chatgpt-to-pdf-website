@@ -17,10 +17,29 @@ Implemented on branch `fix/shared-link-ingestion-phase-1`:
 
 The existing PDF renderer, print route, and print controls are intentionally preserved.
 
+
+## Phase 2: bounded long-thread browser capture
+
+Implemented on branch `feat/phase-2-long-thread-capture`:
+
+- upgrade the one-shot DOM fallback into a user-visible collector modeled on the extension's reliability helpers;
+- use primary role selectors first and `data-turn` fallbacks only when primary markers are absent;
+- discover stable per-message IDs, role-scoped group keys, turn IDs and source ordinals;
+- traverse virtualized history with overlapping windows and stable order merging;
+- wait for mutations and refresh previously captured records when lazy content grows;
+- verify the newest tail and oldest beginning with repeated stable passes;
+- detect missing ordinal ranges and retry suspected jumps with rollback plus smaller overlapping recovery windows;
+- preserve the user's original scroll position using a stable visible anchor and positional fallback;
+- add progress/cancel controls, HTML file fallback, and bounded message/byte/duration budgets;
+- pass capture diagnostics into the importer and downgrade count mismatches, weak IDs, cancellations and unresolved gaps to `known-partial`;
+- add unit, importer and Playwright virtualized-history/cancellation tests.
+
+The complete Phase 2 behavior and its limits are documented in [Phase 2 long-thread capture](PHASE_2_FULL_CAPTURE.md).
+
 ## Not yet production-certified
 
 - The complete mobile message schema is not confirmed by a sanitized real ChatGPT response fixture.
-- DOM-only browser capture does not yet implement the extension's full scroll-and-verify collector for virtualized long conversations.
+- The website collector is a bounded bookmarklet adaptation, not a permanent guarantee against future ChatGPT DOM/virtualization changes.
 - Upstream ChatGPT share URLs may return 503; parser changes cannot recover a transcript that was not returned.
 - Live share-to-PDF end-to-end behavior and manual PDF visual inspection remain outstanding.
 - Server-side retrieval must not be enabled on Vercel without explicit confirmation that the hosting policy permits it.
