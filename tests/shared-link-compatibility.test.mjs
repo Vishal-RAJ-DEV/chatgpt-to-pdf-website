@@ -279,3 +279,35 @@ test("count mismatches and cancelled full captures are explicitly downgraded to 
   assert.ok(result.warnings.some(warning => /partial \(user-cancelled\)/.test(warning)));
   assert.ok(result.warnings.some(warning => /counts did not match/.test(warning)));
 });
+
+
+test("complete labels are rejected when stable-pass or unique-message evidence is missing", () => {
+  const diagnostics = {
+    state: "complete",
+    collectedMessages: 2,
+    uniqueParsedMessages: 2,
+    iterations: 12,
+    topStabilityPasses: 1,
+    tailStabilityPasses: 2,
+    verifiedBeginning: true,
+    verifiedEnd: true,
+    continuityVerified: true,
+    gapsDetected: 0,
+    gapsRecovered: 0,
+    unresolvedGaps: 0,
+    noProgressPasses: 0,
+  };
+  const html = "<!doctype html><html><head><title>Insufficient diagnostics</title>"
+    + "<meta name='chatpdf-capture-source' content='" + url + "'>"
+    + "<meta name='chatpdf-capture-diagnostics' content='" + encodeURIComponent(JSON.stringify(diagnostics)) + "'>"
+    + "</head><body><main>"
+    + '<article data-message-author-role="user" data-message-id="user:u-0"><p>Question</p></article>'
+    + '<article data-message-author-role="assistant" data-message-id="assistant:a-1"><p>Answer</p></article>'
+    + "</main></body></html>";
+
+  const result = extractSharedConversation(html, url);
+  assert.equal(result.conversation.completeness.state, "known-partial");
+  assert.equal(result.conversation.possiblyPartial, true);
+  assert.equal(result.conversation.completeness.verifiedBeginning, false);
+  assert.ok(result.warnings.some(warning => /partial/.test(warning)));
+});
