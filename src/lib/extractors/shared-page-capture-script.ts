@@ -462,6 +462,10 @@ export const CHATGPT_DOM_CAPTURE_SCRIPT = String.raw`(async function () {
     alert("ChatGPT capture: ChatGPT is still generating. Wait for generation to finish, then run capture again.");
     return;
   }
+  if (discoverCandidates(0).length === 0) {
+    alert("ChatGPT capture: no semantic conversation messages were found on this page.");
+    return;
+  }
 
   var panel = createPanel();
   var cancelled = false;
