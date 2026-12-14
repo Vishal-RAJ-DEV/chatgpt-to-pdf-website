@@ -5,10 +5,10 @@
  * activates it on a ChatGPT public share page. It never fetches URLs, reads
  * cookies, opens authenticated endpoints, or sends conversation data away.
  */
-export const CHATGPT_DOM_CAPTURE_SCRIPT = String.raw\`(async function () {
+export const CHATGPT_DOM_CAPTURE_SCRIPT = String.raw`(async function () {
   "use strict";
 
-  var SHARE_PATH = /^\\/share\\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\\/?$/i;
+  var SHARE_PATH = /^\/share\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\/?$/i;
   var MAX_HTML_BYTES = 8000000;
   var MAX_MESSAGES = 10000;
   var MAX_DURATION_MS = 10 * 60 * 1000;
@@ -48,7 +48,7 @@ export const CHATGPT_DOM_CAPTURE_SCRIPT = String.raw\`(async function () {
       .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   }
   function normalizeText(value) {
-    return String(value || "").replace(/\\s+/g, " ").trim();
+    return String(value || "").replace(/\s+/g, " ").trim();
   }
   function isVisible(element) {
     if (!element || !element.isConnected) return false;
@@ -72,7 +72,7 @@ export const CHATGPT_DOM_CAPTURE_SCRIPT = String.raw\`(async function () {
   }
   function parseOrdinal(element, shell) {
     var value = element.getAttribute("data-testid") || (shell && shell.getAttribute("data-testid")) || "";
-    var match = value.match(/conversation-turn[-_:]?(\\d+)/i);
+    var match = value.match(/conversation-turn[-_:]?(\d+)/i);
     if (!match) return undefined;
     var number = Number(match[1]);
     return Number.isSafeInteger(number) && number >= 0 ? number : undefined;
@@ -128,7 +128,7 @@ export const CHATGPT_DOM_CAPTURE_SCRIPT = String.raw\`(async function () {
       return node.querySelector('[data-user-message-bubble],[data-message-content],[data-testid="collapsible-user-message-content"]') || node;
     }
     var label = normalizeText(node.textContent);
-    var labelOnly = /^(ChatGPT|Assistant) said\\s*:?$/i.test(label) || node.matches(".sr-only");
+    var labelOnly = /^(ChatGPT|Assistant) said\s*:?$/i.test(label) || node.matches(".sr-only");
     if (labelOnly) {
       var parent = node.parentElement;
       var root = node;
@@ -394,7 +394,6 @@ export const CHATGPT_DOM_CAPTURE_SCRIPT = String.raw\`(async function () {
     record.bytes = new TextEncoder().encode(record.html).length;
     store.set(record.id, record);
     state.totalBytes += record.bytes;
-    order.push(record.id);
     return { added: 1, updated: 0, skipped: 0, bytesDelta: record.bytes, id: record.id };
   }
   function createPanel() {
@@ -447,8 +446,8 @@ export const CHATGPT_DOM_CAPTURE_SCRIPT = String.raw\`(async function () {
     alert("ChatGPT capture: open a public shared conversation (/share/...) first.");
     return;
   }
-  var sourceUrl = location.origin + location.pathname.replace(/\\/$/, "");
-  var title = document.title.replace(/\\s*[|–—-]\\s*ChatGPT\\s*$/i, "").trim() || "ChatGPT Conversation";
+  var sourceUrl = location.origin + location.pathname.replace(/\/$/, "");
+  var title = document.title.replace(/\s*[|–—-]\s*ChatGPT\s*$/i, "").trim() || "ChatGPT Conversation";
   var mobileScript = document.querySelector("script#__WEB_MOBILE_DATA__");
   var mobileJson = mobileScript ? (mobileScript.textContent || "") : "";
   if (mobileJson) {
@@ -464,7 +463,7 @@ export const CHATGPT_DOM_CAPTURE_SCRIPT = String.raw\`(async function () {
     }
     var mobileMessages = mobilePayload && mobilePayload.conversation && mobilePayload.conversation.messages;
     if (mobilePayload && mobilePayload.kind === "conversation" && Array.isArray(mobileMessages) && mobileMessages.length) {
-      var safeJson = mobileJson.replace(/<\\/script/gi, "<\\\\/script");
+      var safeJson = mobileJson.replace(/<\/script/gi, "<\\/script");
       var mobileHtml = "<!doctype html><html><head><meta charset='utf-8'><title>" + escapeHtml(title)
         + "</title><meta name='chatpdf-capture-source' content='" + escapeHtml(sourceUrl)
         + "'></head><body><script id='__WEB_MOBILE_DATA__' type='application/json'>" + safeJson
@@ -535,9 +534,9 @@ export const CHATGPT_DOM_CAPTURE_SCRIPT = String.raw\`(async function () {
 
   function updatePanel(phase) {
     var elapsed = Math.round((performance.now() - started) / 1000);
-    panel.status.textContent = phase + "\\n"
+    panel.status.textContent = phase + "\n"
       + messageStore.size + " captured messages · " + iteration + " scroll passes · "
-      + elapsed + "s elapsed\\n"
+      + elapsed + "s elapsed\n"
       + "Top stability: " + topStability + "/" + REQUIRED_TOP_PASSES
       + " · Tail stability: " + tailStability + "/" + REQUIRED_TAIL_PASSES
       + " · Suspected gaps: " + gapsDetected;
@@ -628,6 +627,8 @@ export const CHATGPT_DOM_CAPTURE_SCRIPT = String.raw\`(async function () {
         .map(function (item) { return item.message; });
     }
     var identityReliable = messages.length > 0 && messages.every(function (message) { return message.quality === "strong"; });
+    var missingObserved = Array.from(observedIds).some(function (id) { return order.indexOf(id) < 0; });
+    if (missingObserved) { continuityVerified = false; unresolvedGaps = Math.max(1, unresolvedGaps); stopReason = stopReason || "unresolved-gap"; }
     var startsAfterZero = messages.length > 0
       && messages.every(function (message) { return message.ordinal !== undefined; })
       && Math.min.apply(Math, messages.map(function (message) { return message.ordinal; })) > 0;
@@ -642,7 +643,7 @@ export const CHATGPT_DOM_CAPTURE_SCRIPT = String.raw\`(async function () {
     var complete = verifiedBeginning && verifiedEnd && continuityVerified && unresolvedGaps === 0 && !stopReason;
     var diagnostics = {
       state: complete ? "complete" : "known-partial",
-      reason: complete ? undefined : (stopReason || "continuity-unverified"),
+      reason: complete ? undefined : (stopReason === "capture-error" ? "unknown" : (stopReason || "continuity-unverified")),
       iterations: iteration,
       collectedMessages: messages.length,
       elapsedMs: Math.round(performance.now() - started),
@@ -688,10 +689,10 @@ export const CHATGPT_DOM_CAPTURE_SCRIPT = String.raw\`(async function () {
     panel.download.href = blobUrl;
     panel.download.download = "chatgpt-conversation-capture.html";
     panel.status.textContent = (complete ? "Full history verified." : "Partial capture — review the warning.")
-      + "\\n" + messages.length + " messages · " + iteration + " scroll passes."
-      + (stopReason ? "\\nReason: " + stopReason : "")
-      + (finalGaps.length ? "\\nOrdinal gaps: " + finalGaps.map(function (gap) { return gap.from + "–" + gap.to; }).join(", ") : "")
-      + "\\nYour original scroll position has been restored.";
+      + "\n" + messages.length + " messages · " + iteration + " scroll passes."
+      + (stopReason ? "\nReason: " + stopReason : "")
+      + (finalGaps.length ? "\nOrdinal gaps: " + finalGaps.map(function (gap) { return gap.from + "–" + gap.to; }).join(", ") : "")
+      + "\nYour original scroll position has been restored.";
     panel.bar.style.width = "100%";
   }
 
@@ -827,5 +828,4 @@ export const CHATGPT_DOM_CAPTURE_SCRIPT = String.raw\`(async function () {
     return records.every(function (message) { return message.ordinal !== undefined; })
       && Math.min.apply(Math, records.map(function (message) { return message.ordinal; })) === 0;
   }
-})();\`;
-
+})();`;
