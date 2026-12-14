@@ -513,7 +513,11 @@ export const CHATGPT_DOM_CAPTURE_SCRIPT = String.raw`(async function () {
 
     var mobileProtocol = mobilePayload && mobilePayload.conversationSourceProtocol;
     var supportedMobileProtocol = mobileProtocol === "2" || mobileProtocol === 2;
-    if (mobilePayload && !supportedMobileProtocol) {
+    if (typeof mobilePayload === "undefined") {
+      // JSON parsing already set a precise malformed-payload warning above.
+    } else if (!mobilePayload || typeof mobilePayload !== "object" || Array.isArray(mobilePayload)) {
+      mobileCaptureWarning = "The embedded transcript is not a recognized data object; trying rendered-message capture instead.";
+    } else if (!supportedMobileProtocol) {
       mobileCaptureWarning = "The embedded transcript protocol is unsupported; trying rendered-message capture instead.";
     } else if (supportedMobileProtocol && mobilePayload.kind === "not_found") {
       var failedStatus = mobilePayload.failedEntity && mobilePayload.failedEntity.status;
@@ -566,7 +570,8 @@ export const CHATGPT_DOM_CAPTURE_SCRIPT = String.raw`(async function () {
     return;
   }
   if (discoverCandidates(0).length === 0) {
-    alert("ChatGPT capture: no semantic conversation messages were found on this page.");
+    alert("ChatGPT capture: no semantic conversation messages were found on this page."
+      + (mobileCaptureWarning ? "\n" + mobileCaptureWarning : ""));
     return;
   }
 
