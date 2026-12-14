@@ -114,14 +114,14 @@ export function SharedLinkLab() {
     }
   }
 
-  function inspectHtml(sample = html) {
+  function inspectHtml(sample = html): boolean {
     setProbe(null);
     setExtraction(null);
     setProbeError("");
     setProbeErrorCode(null);
     if (!sample.trim()) {
       setProbeError("Paste the HTML source of a share page first.");
-      return;
+      return false;
     }
     try {
       if (sample.length > 8_000_000) throw new ShareImportUiError("SHARE_TOO_LARGE", "HTML samples must be 8 MB or smaller.");
@@ -140,9 +140,11 @@ export function SharedLinkLab() {
         },
         warnings: imported.warnings,
       });
+      return true;
     } catch (error) {
       setProbeError(error instanceof Error ? error.message : "Could not inspect that HTML.");
       setProbeErrorCode(getSharedImportFailureCode(error, "INVALID_CAPTURE_FORMAT"));
+      return false;
     }
   }
 
@@ -174,10 +176,11 @@ export function SharedLinkLab() {
       throw new ShareImportUiError("INVALID_CAPTURE_FORMAT", "The selected content is not a captured HTML document.");
     }
     validateCaptureSource(captured);
+    setCaptureFailure(null);
+    setCaptureNotice("");
     setHtml(captured);
     if (advancedRef.current) advancedRef.current.open = true;
-    inspectHtml(captured);
-    setCaptureFailure(null);
+    if (!inspectHtml(captured)) return;
     setCaptureNotice("Captured HTML imported locally. Review the completeness status and extraction warnings before saving your PDF.");
   }
 

@@ -166,3 +166,27 @@ test("capture-source mismatch gives a file-specific recovery instruction", async
   await expect(captureAlert.getByText("This capture belongs to a different share link", { exact: true })).toBeVisible();
   await expect(captureAlert).toContainText("Open the validated share link");
 });
+
+
+test("malformed local HTML is never reported as a successful capture import", async ({ page }) => {
+  await inspectWith(page, 200, {
+    ok: true,
+    canonicalUrl: url,
+    retrieval: "disabled",
+    conversionReady: false,
+    code: "SERVER_RETRIEVAL_DISABLED",
+    message: "Server retrieval disabled."
+  });
+
+  await page.locator("#captured-html-file").setInputFiles({
+    name: "malformed-share.html",
+    mimeType: "text/html",
+    buffer: Buffer.from("<!doctype html><html><head><meta name='chatpdf-capture-source' content='" + url + "'></head><body><p>Not a supported transcript</p></body></html>")
+  });
+
+  const probeAlert = page.locator('[role="alert"]').filter({ hasText: "No readable conversation was found" });
+  await expect(probeAlert).toBeVisible();
+  await expect(probeAlert).toContainText("NO_CONVERSATION");
+  await expect(page.getByText("Captured HTML imported locally.", { exact: false })).toHaveCount(0);
+  await expect(page.getByText("Structured conversation extracted (partial snapshot)", { exact: true })).toHaveCount(0);
+});
