@@ -8,7 +8,18 @@ import { extractSharedConversation } from "../../src/lib/extractors/shared-page-
 
 const MAX_CAPTURE_BYTES = 8_000_000;
 const REDACTED_SHARE_URL = "https://chatgpt.com/share/00000000-0000-4000-8000-000000000003";
-const SAFE_PROPERTY_KEYS = new Set(["conversationSourceProtocol","kind","conversation","title","id","messages","author","role","recipient","content","content_type","parts","metadata","is_visually_hidden_from_conversation","channel","message_type","status","failedEntity","failed_entity","parent","mapping","current_node","linear_conversation","message","create_time","update_time","timestamp","weight","recipient_metadata","model_slug","format","type","language","name","mime_type","url","uri","asset","asset_pointer","file_id","image","video","audio","file","filename","width","height","alt","caption","text","markdown","code","source","size","duration","encoding","speaker","object","modality","finish_reason"]);
+const SAFE_PROPERTY_KEYS = new Set([
+  "conversationSourceProtocol", "kind", "conversation", "title", "id", "messages",
+  "author", "role", "recipient", "content", "content_type", "parts", "metadata",
+  "is_visually_hidden_from_conversation", "channel", "message_type", "status",
+  "failedEntity", "failed_entity", "parent", "mapping", "current_node",
+  "linear_conversation", "message", "create_time", "update_time", "timestamp",
+  "weight", "recipient_metadata", "model_slug", "format", "type", "language",
+  "name", "mime_type", "url", "uri", "asset", "asset_pointer", "file_id",
+  "image", "video", "audio", "file", "filename", "width", "height", "alt",
+  "caption", "text", "markdown", "code", "source", "size", "duration",
+  "encoding", "speaker", "object", "modality", "finish_reason"
+]);
 const ID_KEYS = new Set([
   "id", "message_id", "conversation_id", "share_id", "user_id", "account_id",
   "parent", "current_node", "root", "node_id", "turn_id", "asset_id"
@@ -19,6 +30,7 @@ const SAFE_CONTENT_TYPES = new Set([
   "thoughts", "execution_output"
 ]);
 const TICK = String.fromCharCode(96);
+const CAPTURE_METHOD = "User-initiated browser capture or DevTools response save from a public ChatGPT share page";
 
 function isRecord(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -189,7 +201,9 @@ function sanitizeValue(value, key, state) {
         const safeKey = redactId(childKey, state);
         result[safeKey] = sanitizeValue(childValue, "mapping-entry", state);
       } else {
-        const safeKey = SAFE_PROPERTY_KEYS.has(childKey) ? childKey : "redacted_field_" + String(++state.field).padStart(4, "0");
+        const safeKey = SAFE_PROPERTY_KEYS.has(childKey)
+          ? childKey
+          : "redacted_field_" + String(++state.field).padStart(4, "0");
         result[safeKey] = sanitizeValue(childValue, childKey, state);
       }
     }
@@ -213,10 +227,10 @@ function errorCodeForStatus(status) {
   return "SHARE_UNAVAILABLE";
 }
 
-function makeSourceEvidence({ capturedAt, httpStatus, captureMethod }) {
+function makeSourceEvidence({ capturedAt, httpStatus }) {
   return {
     ...(capturedAt ? { capturedAt } : {}),
-    captureMethod,
+    captureMethod: CAPTURE_METHOD,
     responseStatus: httpStatus,
   };
 }
@@ -271,7 +285,7 @@ function makeErrorManifest({ html, sourceEvidence, errorCode, responseStatus, fa
  * Sanitizes only the observed protocol-2 mobile-data script. Unknown formats
  * are rejected so that this tool never pretends a blind replacement is safe.
  */
-export function sanitizeShareFixture({ html, capturedAt, httpStatus, captureMethod = "User-initiated browser capture or DevTools response save from a public ChatGPT share page" }) {
+export function sanitizeShareFixture({ html, capturedAt, httpStatus }) {
   if (typeof html !== "string" || Buffer.byteLength(html, "utf8") > MAX_CAPTURE_BYTES) {
     throw new Error("The source HTML is missing or exceeds the 8 MB local fixture limit.");
   }
@@ -294,7 +308,7 @@ export function sanitizeShareFixture({ html, capturedAt, httpStatus, captureMeth
     throw new Error("The source does not use the observed conversationSourceProtocol 2 envelope.");
   }
 
-  const sourceEvidence = makeSourceEvidence({ capturedAt, httpStatus, captureMethod });
+  const sourceEvidence = makeSourceEvidence({ capturedAt, httpStatus });
   let sanitizedPayload;
   let failedEntityStatus = null;
 
@@ -406,13 +420,11 @@ async function main() {
   try {
     const { positional, options } = parseArgs(process.argv.slice(2));
     const httpStatus = Number(options["http-status"]);
-    const captureMethod = options["capture-method"] || undefined;
     const source = await readFile(resolve(positional[0]));
     const result = sanitizeShareFixture({
       html: source.toString("utf8"),
       httpStatus,
       capturedAt: options["captured-at"],
-      captureMethod,
     });
     await Promise.all([
       writeFile(resolve(positional[1]), result.html, { mode: 0o600 }),

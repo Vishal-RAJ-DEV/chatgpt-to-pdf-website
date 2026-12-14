@@ -1,8 +1,16 @@
 import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import test from "node:test";
 import { extractSharedConversation } from "../src/lib/extractors/shared-page-import.ts";
 import { sanitizeShareFixture } from "../scripts/lib/share-fixture-sanitizer.mjs";
 
+const execFileAsync = promisify(execFile);
+const repoRoot = fileURLToPath(new URL("../", import.meta.url));
 const sourceUrl = "https://chatgpt.com/share/aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
 
 function wrap(payload) {
@@ -56,7 +64,8 @@ test("sanitizer removes identifiers, URLs and transcript text while retaining me
     "PRIVATE_PROJECT_TITLE", "PRIVATE_CONVERSATION_ID", "PRIVATE_USER_MESSAGE_ID",
     "PRIVATE_ASSISTANT_MESSAGE_ID", "PRIVATE_EMAIL", "someone@example.com",
     "PRIVATE_TOKEN", "PRIVATE_REQUEST_ID", "PRIVATE_SESSION_TOKEN",
-    "PRIVATE_DYNAMIC_KEY_VALUE", "someone@example.com", "https://private.example", "private link",
+    "https://private.example", "private link",
+    "PRIVATE_DYNAMIC_KEY_VALUE", "someone@example.com",
     "987654321", "123456789", "1765728000000",
   ]) {
     assert.equal(result.html.includes(secret), false, "leaked value: " + secret);
@@ -125,4 +134,39 @@ test("sanitizer refuses inconsistent response status and unrecognized payload ki
     html: "<html><body>not a mobile payload</body></html>",
     httpStatus: 200,
   }), /No script#__WEB_MOBILE_DATA__/);
+});
+
+test("sanitizer CLI writes private-mode files and a manifest with human checks disabled", async () => {
+  const tempDir = await mkdtemp(join(tmpdir(), "chatpdf-sanitizer-"));
+  try {
+    const inputPath = join(tempDir, "private-capture.html");
+    const outputPath = join(tempDir, "sanitized.html");
+    const manifestPath = join(tempDir, "manifest.json");
+    await writeFile(inputPath, wrap(successPayload), "utf8");
+
+    const { stdout } = await execFileAsync(process.execPath, [
+      "--import", "tsx", "scripts/lib/share-fixture-sanitizer.mjs",
+      inputPath, outputPath, manifestPath,
+      "--http-status", "200",
+      "--captured-at", "2026-12-14T10:00:00.000Z",
+    ], { cwd: repoRoot });
+
+    const report = JSON.parse(stdout);
+    const [html, manifestText, fileInfo] = await Promise.all([
+      readFile(outputPath, "utf8"),
+      readFile(manifestPath, "utf8"),
+      stat(outputPath),
+    ]);
+    const manifest = JSON.parse(manifestText);
+    assert.equal(report.classification, "sanitized-live-share");
+    assert.equal(report.manualChecksInitiallyFalse, true);
+    assert.equal(manifest.sourceEvidence.manualChecks.messageCountAndOrder, false);
+    assert.equal(manifest.sourceEvidence.manualChecks.previewReviewed, false);
+    assert.equal(manifest.sourceEvidence.manualChecks.pdfReviewed, false);
+    assert.equal(html.includes("PRIVATE_PROJECT_TITLE"), false);
+    assert.equal(html.includes("PRIVATE_SESSION_TOKEN"), false);
+    assert.equal(fileInfo.mode & 0o777, 0o600);
+  } finally {
+    await rm(tempDir, { recursive: true, force: true });
+  }
 });
