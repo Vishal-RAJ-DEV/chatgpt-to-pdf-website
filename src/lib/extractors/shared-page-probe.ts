@@ -19,7 +19,7 @@ export interface PrototypeMessage {
 }
 
 export type HtmlProbeResult = {
-  kind: "static-markup" | "hydration-only" | "blocked-or-login" | "unrecognized";
+  kind: "static-markup" | "payload-imported" | "hydration-only" | "blocked-or-login" | "unrecognized";
   title: string | null;
   messages: PrototypeMessage[];
   signals: { reactFlight: boolean; nextData: boolean; roleMarkers: number };
