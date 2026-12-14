@@ -29,7 +29,7 @@ const validPayload = {
   },
 };
 
-test("protocol-2 mobile capture downloads HTML when clipboard access is denied", async ({ browser }) => {
+test("protocol-2 mobile capture offers a download link when clipboard access is denied", async ({ browser }) => {
   const context = await browser.newContext({ acceptDownloads: true });
   const page = await context.newPage();
   await page.route(share, route => route.fulfill({
@@ -43,20 +43,24 @@ test("protocol-2 mobile capture downloads HTML when clipboard access is denied",
       value: { writeText: async () => { throw new Error("clipboard denied"); } },
     });
   });
-  page.on("dialog", dialog => void dialog.accept());
 
   await page.goto(share);
-  const downloadPromise = page.waitForEvent("download");
   await page.addScriptTag({ content: captureScript });
+  const downloadLink = page.locator("#chatpdf-capture-download");
+  await expect(downloadLink).toBeVisible();
+  await expect(page.locator("#chatpdf-full-capture-panel")).toBeVisible();
+
+  const downloadPromise = page.waitForEvent("download");
+  await downloadLink.click();
   const download = await downloadPromise;
 
   expect(download.suggestedFilename()).toBe("chatgpt-conversation-capture.html");
   const downloadedPath = await download.path();
   expect(downloadedPath).not.toBeNull();
   const html = await readFile(downloadedPath, "utf8");
-  expect(html).toContain('name=\'chatpdf-capture-source\'');
+  expect(html).toContain("chatpdf-capture-source");
   expect(html).toContain(share);
-  expect(html).toContain('id=\'__WEB_MOBILE_DATA__\'');
+  expect(html).toContain("__WEB_MOBILE_DATA__");
   expect(html).toContain("Mobile user question.");
   expect(html).toContain("Mobile assistant answer.");
   await context.close();

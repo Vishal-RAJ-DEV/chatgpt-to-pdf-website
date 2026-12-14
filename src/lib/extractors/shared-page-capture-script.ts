@@ -55,25 +55,32 @@ export const CHATGPT_DOM_CAPTURE_SCRIPT = String.raw`(async function () {
       && typeof message.author.role === "string"
       && message.content && typeof message.content === "object" && !Array.isArray(message.content));
   }
-  function downloadHtmlFallback(html) {
-    var link = null;
+  function showHtmlDownloadFallback(html) {
+    var fallbackPanel = null;
     var objectUrl = null;
     try {
-      var parent = document.body || document.documentElement;
-      if (!parent || typeof Blob !== "function" || !window.URL
+      if (typeof Blob !== "function" || !window.URL
         || typeof window.URL.createObjectURL !== "function") return false;
       objectUrl = window.URL.createObjectURL(new Blob([html], { type: "text/html;charset=utf-8" }));
-      link = document.createElement("a");
-      link.href = objectUrl;
-      link.download = "chatgpt-conversation-capture.html";
-      link.style.display = "none";
-      parent.appendChild(link);
-      link.click();
-      link.remove();
-      window.setTimeout(function () { window.URL.revokeObjectURL(objectUrl); }, 1000);
+      fallbackPanel = createPanel();
+      fallbackPanel.cancel.hidden = true;
+      fallbackPanel.copy.hidden = true;
+      fallbackPanel.close.hidden = false;
+      fallbackPanel.status.textContent = "Clipboard access is unavailable. Use Download HTML fallback below, then import the saved file on your PDF website.";
+      fallbackPanel.bar.style.width = "100%";
+      fallbackPanel.download.href = objectUrl;
+      fallbackPanel.download.download = "chatgpt-conversation-capture.html";
+      fallbackPanel.download.hidden = false;
+      fallbackPanel.download.addEventListener("click", function () {
+        fallbackPanel.status.textContent = "Download started. Return to the PDF website and import the captured HTML file.";
+      });
+      fallbackPanel.close.addEventListener("click", function () {
+        fallbackPanel.panel.remove();
+        if (objectUrl && window.URL) window.URL.revokeObjectURL(objectUrl);
+      }, { once: true });
       return true;
     } catch (_) {
-      if (link && link.parentNode) link.parentNode.removeChild(link);
+      if (fallbackPanel && fallbackPanel.panel) fallbackPanel.panel.remove();
       if (objectUrl && window.URL) {
         try { window.URL.revokeObjectURL(objectUrl); } catch (_) { /* best effort */ }
       }
@@ -549,9 +556,7 @@ export const CHATGPT_DOM_CAPTURE_SCRIPT = String.raw`(async function () {
             await navigator.clipboard.writeText(mobileHtml);
             alert("Copied the embedded ChatGPT transcript (" + mobileMessages.length + " messages). Return to your PDF website and click Import captured conversation.");
           } catch (_) {
-            if (downloadHtmlFallback(mobileHtml)) {
-              alert("Clipboard access was blocked. The captured HTML was downloaded; import that file on your PDF website.");
-            } else {
+            if (!showHtmlDownloadFallback(mobileHtml)) {
               alert("Clipboard access and the local download fallback were blocked. Allow file downloads or use a ChatGPT data export.");
             }
           }
