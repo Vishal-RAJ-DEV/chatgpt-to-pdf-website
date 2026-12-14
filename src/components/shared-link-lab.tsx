@@ -4,13 +4,15 @@ import { useEffect, useRef, useState } from "react";
 import { CAPTURE_HELP, CHATGPT_CAPTURE_BOOKMARKLET } from "@/lib/extractors/shared-page-bookmarklet";
 import { PdfExportControls } from "@/components/pdf-export-controls";
 import { inspectUserProvidedSharedHtml, type HtmlProbeResult } from "@/lib/extractors/shared-page-probe";
-import { extractChatGPTConversationFromHtml, type HtmlExtractionResult } from "@/lib/extractors/chatgpt-html-extractor";
+import { extractSharedConversation } from "@/lib/extractors/shared-page-import";
 import type { ConversationData } from "@/lib/conversation/conversation";
 import { parseConversationData } from "@/lib/conversation/validation";
 
 type ValidatedResult =
   | { ok: true; canonicalUrl: string; retrieval: string; conversionReady: boolean; message: string; conversation?: ConversationData; warnings?: string[] }
   | { ok: false; code: string; message: string };
+
+type LocalExtraction = { conversation: ConversationData; warnings: string[] };
 
 export function SharedLinkLab() {
   const [url, setUrl] = useState("");
@@ -22,7 +24,7 @@ export function SharedLinkLab() {
   const [busy, setBusy] = useState(false);
   const [html, setHtml] = useState("");
   const [probe, setProbe] = useState<HtmlProbeResult | null>(null);
-  const [extraction, setExtraction] = useState<HtmlExtractionResult | null>(null);
+  const [extraction, setExtraction] = useState<LocalExtraction | null>(null);
   const [probeError, setProbeError] = useState("");
 
   useEffect(() => {
@@ -69,11 +71,19 @@ export function SharedLinkLab() {
       return;
     }
     try {
-      if(sample.length>2_000_000)throw new Error("HTML samples must be 2 MB or smaller.");
-      setProbe(inspectUserProvidedSharedHtml(sample));
-      setExtraction(extractChatGPTConversationFromHtml(sample, {
-        sourceUrl: linkResult?.ok ? linkResult.canonicalUrl : undefined,
-      }));
+      if (sample.length > 8_000_000) throw new Error("HTML samples must be 8 MB or smaller.");
+      const capturedSource = /<meta\s+name=['"]chatpdf-capture-source['"]\s+content=['"]([^'"]+)['"]/i.exec(sample)?.[1];
+      const sourceUrl = linkResult?.ok ? linkResult.canonicalUrl : capturedSource || "https://chatgpt.com/";
+      const imported = extractSharedConversation(sample, sourceUrl);
+      const pageProbe = inspectUserProvidedSharedHtml(sample);
+      setExtraction(imported);
+      setProbe({
+        ...pageProbe,
+        kind: "payload-imported",
+        title: imported.conversation.title,
+        messages: imported.conversation.messages.map(message => ({ role: message.role, text: message.plainText })),
+        warnings: imported.warnings,
+      });
     } catch (error) {
       setProbeError(error instanceof Error ? error.message : "Could not inspect that HTML.");
     }
@@ -96,9 +106,10 @@ export function SharedLinkLab() {
       if (!captured.trim().startsWith("<!doctype html") && !captured.trim().startsWith("<html")) {
         throw new Error("Clipboard does not contain captured HTML. First run the bookmarklet on the ChatGPT shared page.");
       }
-      if (captured.length > 2_000_000) throw new Error("Captured HTML exceeds the 2 MB limit.");
+      if (captured.length > 8_000_000) throw new Error("Captured HTML exceeds the 8 MB limit.");
       const source = /<meta\s+name=['"]chatpdf-capture-source['"]\s+content=['"]([^'"]+)['"]/i.exec(captured)?.[1];
-      if (!linkResult?.ok || source !== linkResult.canonicalUrl) {
+      const normalizedSource = source ? source.replace(/\/$/, "").toLowerCase() : "";
+      if (!linkResult?.ok || normalizedSource !== linkResult.canonicalUrl.toLowerCase()) {
         throw new Error("Clipboard capture is not from the shared link you validated. Open that link and run the bookmarklet there.");
       }
       setHtml(captured);
@@ -117,10 +128,10 @@ export function SharedLinkLab() {
           <span className="text-xs font-bold uppercase tracking-[.19em] text-[#30815a]">Shared link to PDF</span>
           <h2 className="mt-4 max-w-md text-[clamp(2rem,3.2vw,2.7rem)] font-bold tracking-[-.045em] text-[#193a2c]">Convert a shared ChatGPT conversation.</h2>
           <p className="mt-4 max-w-md text-[15px] leading-7 text-[#718778]">
-            Paste a public shared link to import the conversation, review it, and save a PDF. Our server retrieves the public page; PDF formatting happens in your browser.
+            Paste a public shared link, open it in ChatGPT, and capture its embedded conversation data locally. Review the imported messages, then save a PDF in your browser.
           </p>
           <div className="mt-6 rounded-xl border border-[#dce7dc] bg-[#f7fbf7] p-4 text-[13px] leading-6 text-[#54725c]">
-            ChatGPT may block automatic access to some shares. Browser capture and file import remain available. Conversations are held in memory and are not saved in a database.
+            Server-side retrieval is disabled by default. The capture bookmarklet reads the share page only after you open it; it does not send the conversation to this website&apos;s server.
           </div>
         </div>
 
@@ -171,7 +182,7 @@ export function SharedLinkLab() {
           {linkResult?.ok && !linkResult.conversionReady && (
             <div className="mt-5 rounded-xl border border-[#dce7dc] bg-white p-4 text-[13px] leading-6 text-[#476651]">
               <p className="font-bold text-[#244735]">Capture the open conversation (without a server)</p>
-              <p className="mt-1">Set up the capture bookmark once, then use it while viewing the shared conversation. This adapts the live-page approach used by your extension.</p>
+              <p className="mt-1">Set up the capture bookmark once, then use it while viewing the shared conversation. When ChatGPT provides an embedded transcript payload, the bookmarklet copies that data; otherwise it captures the currently mounted DOM.</p>
               <ol className="mt-3 list-decimal space-y-1 pl-5">
                 <li>Drag <strong>Capture ChatGPT</strong> below onto your browser bookmarks bar, or copy its code into a new bookmark URL.</li>
                 <li>Open the shared link above. After it loads, click the Capture ChatGPT bookmark.</li>
@@ -193,7 +204,7 @@ export function SharedLinkLab() {
                 </button>
               </div>
               {captureNotice && <p role="status" className="mt-3 text-xs text-[#476651]">{captureNotice}</p>}
-              <p className="mt-3 text-xs text-[#827d5d]">This uses the visible, currently loaded DOM—not a verified full history. Nothing is automatically fetched from the shared URL by Vercel.</p>
+              <p className="mt-3 text-xs text-[#827d5d]">An embedded transcript payload is preferred when available. DOM-only captures can omit older virtualized messages and are marked as possibly partial. Nothing is fetched from ChatGPT by this website&apos;s server unless server retrieval is explicitly enabled on a permitted host.</p>
             </div>
           )}
 

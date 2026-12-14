@@ -61,9 +61,36 @@ test("route rejects invalid shapes, bodies, oversized input and content type", a
   assert.equal(tooBig.status, 413);
 });
 
-test("GET accurately describes opt-in retrieval", async () => {
-  const response = GET();
-  const json = await response.json();
-  assert.equal(json.retrieval, "opt-in");
-  assert.match(json.limitations.join(" "), /retrieve:true/);
+test("GET reports that server-side retrieval is disabled by default", async () => {
+  const originalFlag = process.env.SHARED_LINK_SERVER_FETCH_ENABLED;
+  delete process.env.SHARED_LINK_SERVER_FETCH_ENABLED;
+  try {
+    const response = GET();
+    const json = await response.json();
+    assert.equal(json.retrieval, "disabled-by-default");
+    assert.match(json.limitations.join(" "), /SHARED_LINK_SERVER_FETCH_ENABLED=true/);
+  } finally {
+    if (originalFlag === undefined) delete process.env.SHARED_LINK_SERVER_FETCH_ENABLED;
+    else process.env.SHARED_LINK_SERVER_FETCH_ENABLED = originalFlag;
+  }
+});
+
+test("POST retrieve:true does not call ChatGPT when server retrieval is disabled", async () => {
+  const originalFlag = process.env.SHARED_LINK_SERVER_FETCH_ENABLED;
+  const originalFetch = globalThis.fetch;
+  delete process.env.SHARED_LINK_SERVER_FETCH_ENABLED;
+  globalThis.fetch = async () => { throw new Error("server retrieval must stay disabled"); };
+  try {
+    const response = await POST(req(JSON.stringify({ url, retrieve: true })));
+    const json = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(json.ok, true);
+    assert.equal(json.retrieval, "disabled");
+    assert.equal(json.conversionReady, false);
+    assert.equal(json.nextStep, "browser-capture");
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalFlag === undefined) delete process.env.SHARED_LINK_SERVER_FETCH_ENABLED;
+    else process.env.SHARED_LINK_SERVER_FETCH_ENABLED = originalFlag;
+  }
 });

@@ -1,13 +1,72 @@
-# Shared-link conversion fix
+# Shared-link import — Phase 1 repair
 
-The original website never attempted to retrieve shared conversations: its API returned `retrieval: "disabled"` and `conversionReady: false` for every valid URL. Its HTML parser also ignored the embedded React Router data containing modern shared conversations. Existing PDF rendering worked only after local import.
+**Status:** compatibility work implemented on `fix/shared-link-ingestion-phase-1`. This is not a claim of universal compatibility with every ChatGPT share response.
 
-The shared-link form now explicitly sends `retrieve: true` to `/api/shared-link/inspect`. The server validates and canonicalizes the URL, requests only `https://chatgpt.com/share/<uuid>`, and decodes embedded indexed JSON without evaluating scripts. Legacy `__NEXT_DATA__` and role-marked HTML are also supported. The active conversation branch passes through the existing Markdown importer, validation, PDF settings, and print renderer.
+## Current supported flow
 
-Hidden messages, tool-directed assistant calls, and reasoning metadata are excluded. This also corrects JSON export imports. PDF generation still uses the browser's **Save as PDF** dialog; it is not a binary PDF download endpoint.
+1. The user validates a public `https://chatgpt.com/share/<uuid>` URL.
+2. Server-side retrieval is **disabled by default**. The UI offers the user-initiated ChatGPT browser bookmarklet instead.
+3. The bookmarklet prefers an embedded `#__WEB_MOBILE_DATA__` payload when present. If it is absent, the bookmarklet copies the currently mounted message DOM and marks that route as potentially partial.
+4. The website parses the copied HTML locally, converts supported messages into the existing `ConversationData` model, validates the model and reuses the existing preview / print / PDF renderer.
+5. The PDF is produced by the browser's native **Save as PDF** workflow.
 
-Retrieval has a 15-second timeout and a 2 MB streamed byte limit, sends no authentication or cookies, follows no redirects, and disables caching. Deleted, blocked, restricted, oversized, or unsupported shares show a controlled error and the existing browser capture/file import alternatives. The application does not persist retrieved chats. Hosting infrastructure may retain request metadata.
+The bookmarklet does not fetch a remote URL, read cookies, or send conversation content to the website server.
 
-Tested live against the supplied share on October 27, 2026: **Project Name Suggestions**, 36 visible messages (17 user, 19 assistant), 6 code blocks. This verifies that sample at test time; ChatGPT response formats and server accessibility can change. Media bytes and alternate branches are not guaranteed.
+## Phase 1 parser changes
 
-Regression coverage includes modern indexed streams, legacy JSON, static HTML, active branch selection, hidden/tool filtering, fetch restrictions and failures, API integration, and the website's shared-link-to-print flow. Browser tests use deterministic responses so CI does not depend on live ChatGPT availability.
+The parser is split into two modules:
+
+- `src/lib/extractors/shared-page-import.ts` performs local, inert HTML parsing and normalization.
+- `src/lib/extractors/shared-link-import.ts` contains the separately gated server fetch helper.
+
+The local parser now:
+
+- recognizes the reported `script#__WEB_MOBILE_DATA__` envelope when `conversationSourceProtocol` is `"2"` / `2`, `kind` is `conversation`, and a supported `conversation.messages` array is supplied;
+- reports embedded `kind: "not_found"` server failures distinctly, including 503;
+- supports `mapping/current_node` and `linear_conversation` roots;
+- concatenates decoded `streamController.enqueue(...)` string chunks before parsing the Turbo Stream graph;
+- handles simple deferred `P<index>:` lines when the deferred payload is a flattened graph;
+- keeps repeated same-text messages separate by assigning source-position identities in the linear adapter;
+- uses bounded HTML, graph, traversal, depth, and message limits;
+- never evaluates JavaScript from the captured HTML.
+
+**Important schema limitation:** the December 4, 2026 community report showed the mobile script envelope but did not publish a complete message schema. The adapter accepts the supported ChatGPT export-like message record form (`author.role` plus structured `content`) and returns an explicit unsupported-format error for other shapes. A sanitized real-world fixture is still required to verify all current message variants.
+
+## Bounded limits
+
+The local share HTML limit and the opt-in server helper's streamed response limit are 8,000,000 bytes/characters (the local tree/probe layers use an 8,000,000-character guard). These are deliberately bounded candidate limits informed by a reported 5.88 MB response, not an unlimited allowance. Other protections remain active: graph entry/read/depth limits, HTML node/depth limits, message limits, and the existing importer text budget.
+
+## Server retrieval and hosting
+
+`POST /api/shared-link/inspect` still validates the URL. A request with `retrieve: true` does **not** contact ChatGPT unless `SHARED_LINK_SERVER_FETCH_ENABLED=true` is explicitly set.
+
+Do not enable that flag on Vercel without written confirmation that this use is permitted under the applicable hosting policy. Vercel's Acceptable Use Policy lists scraping and proxying among prohibited activities. A public URL is not, by itself, permission to use a hosting provider as a remote-page retrieval proxy.
+
+The feature flag exists for controlled testing or a hosting environment that has approved the use. It is not the recommended production path.
+
+## Error handling
+
+The fetcher distinguishes:
+
+- `SHARE_NOT_FOUND`: HTTP 404/410;
+- `UPSTREAM_UNAVAILABLE`: HTTP 5xx or a mobile payload with `failedEntity.status >= 500`;
+- `SHARE_UNAVAILABLE`: other non-success responses;
+- `SHARE_TOO_LARGE`: response exceeds the bounded limit;
+- `UNSUPPORTED_SHARE_FORMAT`: a successful page uses an unknown envelope/schema;
+- `INVALID_SHARE_PAYLOAD` / `INVALID_CONVERSATION_PAYLOAD`: malformed payload or a conversation that cannot be normalized.
+
+No parser change can recover a transcript the upstream service did not return (for example, a 503 error page). The UI should direct the user to browser capture or a ChatGPT data export.
+
+## Tests added / extended
+
+- Mobile envelope happy path with text, Markdown lists and code;
+- mobile `not_found` / 503 mapping;
+- unsupported protocol and unknown message shape;
+- `linear_conversation` wrappers and direct message arrays;
+- repeated identical user text remains separate;
+- multi-chunk Turbo Stream decoding;
+- permitted local and server fixtures above the former 2 MB limit;
+- server fetch 404/410/5xx and size-limit errors;
+- server-fetch feature flag defaults to disabled.
+
+These are deterministic fixtures. They do not replace a sanitized capture from a current live share or a manual end-to-end browser acceptance test.

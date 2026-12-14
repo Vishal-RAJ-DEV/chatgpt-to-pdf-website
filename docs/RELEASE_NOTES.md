@@ -1,24 +1,28 @@
-# Release candidate — Chunk 12
+# Release notes — current engineering status
 
-The website has reached the planned final engineering milestone. The code is **release-ready for controlled testing** after passing GitHub Actions; it is **not** proof that a Vercel deployment exists or that a public launch has been approved.
+## Phase 1: shared-link ingestion repair
 
-## Available workflows
+Implemented on branch `fix/shared-link-ingestion-phase-1`:
 
-- Import ChatGPT ZIP/JSON data exports, role-marked HTML, Markdown or TXT or paste labeled conversation content.
-- Parse semantic conversation order, headings, lists, code highlighting, KaTeX/MathML, available diagrams and sanitized images.
-- Customize print preferences and use Chrome's native Save as PDF dialog.
-- Test actual PDFs in automated Chromium across A4/Letter and long conversations.
-- Protect imported content with size limits, structured sanitization, restricted ZIP loading, and defense-in-depth response headers.
-- Default-deny third-party image requests, with explicit user consent to load remote assets when needed.
+- split local HTML/payload parsing from remote retrieval;
+- recognize the reported `#__WEB_MOBILE_DATA__` protocol-2 envelope for supported message records;
+- normalize `linear_conversation` alongside `mapping/current_node`;
+- concatenate multi-chunk React Router Turbo Stream enqueue strings before parsing;
+- parse simple deferred graph lines;
+- raise the bounded parser and opt-in retrieval ceiling from 2 MB to 8 MB;
+- classify 404/410, upstream 5xx, too-large, unsupported format, and invalid payload separately;
+- make server-side share retrieval disabled by default;
+- update browser capture to copy the embedded payload when present, otherwise a DOM-only snapshot that may be partial;
+- add deterministic compatibility regression tests.
 
-## Deliberate limits
+The existing PDF renderer, print route, and print controls are intentionally preserved.
 
-- Shared ChatGPT URLs are **format-validated only**, not fetched. Private `/c/` conversations cannot be read from a separate website.
-- File exports may omit image bytes, audio, computed styles or some branches. A PDF cannot reconstruct missing content.
-- PDF output is via browser printing, not a hosted binary PDF API. Firefox, Safari, and pixel-perfect fidelity are not verified.
-- `noindex` remains on; it does not make a public URL access-controlled.
-- Review and commit an npm lockfile before broader production distribution for reproducible installations.
+## Not yet production-certified
 
-## Pending user action
+- The complete mobile message schema is not confirmed by a sanitized real ChatGPT response fixture.
+- DOM-only browser capture does not yet implement the extension's full scroll-and-verify collector for virtualized long conversations.
+- Upstream ChatGPT share URLs may return 503; parser changes cannot recover a transcript that was not returned.
+- Live share-to-PDF end-to-end behavior and manual PDF visual inspection remain outstanding.
+- Server-side retrieval must not be enabled on Vercel without explicit confirmation that the hosting policy permits it.
 
-Approve a private Vercel preview setup and perform a small real-device acceptance test. Public distribution should only happen after a separate explicit approval.
+Run `npm run check` and `npm run test:browser` in CI. A green deterministic CI run does not establish compatibility with every live ChatGPT share format.

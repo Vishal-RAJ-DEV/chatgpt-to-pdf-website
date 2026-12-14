@@ -68,7 +68,7 @@ test("privacy text, noindex and response protections remain visible for controll
  assert.match(read("src/components/site-footer.tsx"),/href="\/privacy"/);
  assert.match(read("src/components/pdf-export-controls.tsx"),/Load external images/);
  assert.match(read("src/components/import-studio.tsx"),/2_000_000/);
- assert.match(read("src/components/shared-link-lab.tsx"),/2_000_000/);
+ assert.match(read("src/components/shared-link-lab.tsx"),/8_000_000/);
  assert.match(read("docs/VERCEL_RELEASE.md"),/No deployment is performed/);
  assert.match(read(".gitignore"),/\.env\*/);
 });

@@ -180,7 +180,7 @@ test("preserves image and SVG blocks in the original document order", () => {
 });
 
 test("rejects oversized HTML, but never fetches sources", () => {
-  assert.throws(()=>extract("X".repeat(2_000_001)),/2 MB/);
+  assert.throws(()=>extract("X".repeat(8_000_001)),/8 MB/);
   const result=extract('<article data-role="user">Hello</article>');
   assert.equal(result.conversation.messages[0].plainText,"Hello");
   assert.equal(result.conversation.capturedUrl,"https://chatgpt.com/");

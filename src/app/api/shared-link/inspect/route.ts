@@ -54,14 +54,24 @@ export async function POST(request: Request): Promise<Response> {
   const result = validateChatGPTShareLink((body as Record<string, unknown>).url);
   if (!result.ok) return respond(result, 400);
   if ((body as Record<string, unknown>).retrieve === true) {
+    if (process.env.SHARED_LINK_SERVER_FETCH_ENABLED !== "true") {
+      return respond({
+        ...result,
+        retrieval: "disabled",
+        conversionReady: false,
+        message: "Automatic server-side retrieval is disabled for this deployment. Open the share in ChatGPT and use the browser capture bookmarklet, or import a ChatGPT data export.",
+        nextStep: "browser-capture",
+      });
+    }
     try {
       const imported = await retrieveSharedConversation(result.canonicalUrl);
       return respond({ ...result, ...imported, retrieval: "complete", conversionReady: true,
         message: "Conversation imported. Review the messages and save your PDF below." });
     } catch (error) {
+      const importError = error instanceof SharedImportError ? error : null;
       return respond({ ...result, retrieval: "failed", conversionReady: false,
-        code: error instanceof SharedImportError ? error.code : "IMPORT_FAILED",
-        message: error instanceof Error ? error.message : "Could not import this share." }, 422);
+        code: importError?.code ?? "IMPORT_FAILED",
+        message: error instanceof Error ? error.message : "Could not import this share." }, importError?.statusCode ?? 502);
     }
   }
   return respond({
@@ -77,12 +87,13 @@ export function GET(): Response {
   return respond({
     service: "shared-link-inspection",
     stage: "shared-link-import",
-    retrieval: "opt-in",
+    retrieval: process.env.SHARED_LINK_SERVER_FETCH_ENABLED === "true" ? "enabled-by-configuration" : "disabled-by-default",
     supports: ["https://chatgpt.com/share/<uuid>"],
     limitations: [
       "Link validation does not mean the conversation can be fetched.",
       "Private /c/ URLs and workspace-restricted shares cannot be imported without appropriate access.",
-      "POST retrieve:true to retrieve a public share without credentials; blocked shares require local import.",
+      "Server-side share retrieval is disabled unless SHARED_LINK_SERVER_FETCH_ENABLED=true is explicitly configured on a hosting provider that permits this use.",
+      "The browser capture bookmarklet and ChatGPT data-export import do not use server-side share retrieval.",
     ],
   });
 }

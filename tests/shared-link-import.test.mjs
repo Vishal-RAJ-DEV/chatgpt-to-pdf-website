@@ -57,16 +57,24 @@ test("retrieval canonicalizes URLs, omits credentials, disables redirects and ca
   await assert.rejects(retrieveSharedConversation("http://127.0.0.1",()=>assert.fail("must not fetch")),{code:"UNSAFE_URL"});
 });
 test("blocked, redirected, oversized, non-HTML and failed upstream responses produce controlled errors", async () => {
-  for (const status of [302,403,404,429,500]) {
+  for (const status of [302,403,429]) {
     await assert.rejects(retrieveSharedConversation(url,async()=>new Response("blocked",{status})),{code:"SHARE_UNAVAILABLE"});
   }
+  for (const status of [404,410]) {
+    await assert.rejects(retrieveSharedConversation(url,async()=>new Response("missing",{status})),{code:"SHARE_NOT_FOUND"});
+  }
+  for (const status of [500,503]) {
+    await assert.rejects(retrieveSharedConversation(url,async()=>new Response("upstream failure",{status})),{code:"UPSTREAM_UNAVAILABLE"});
+  }
   await assert.rejects(retrieveSharedConversation(url,async()=>new Response("{}",{headers:{"Content-Type":"application/json"}})),{code:"UNEXPECTED_RESPONSE"});
-  await assert.rejects(retrieveSharedConversation(url,async()=>new Response("x".repeat(2_000_001),{headers:{"Content-Type":"text/html"}})),{code:"SHARE_TOO_LARGE"});
+  await assert.rejects(retrieveSharedConversation(url,async()=>new Response("x".repeat(8_000_001),{headers:{"Content-Type":"text/html"}})),{code:"SHARE_TOO_LARGE"});
   await assert.rejects(retrieveSharedConversation(url,async()=>{throw new Error("network")}),{code:"IMPORT_FAILED"});
 });
 test("API retrieval returns a conversation the client can send to PDF controls", async () => {
   const original = globalThis.fetch;
+  const originalFlag = process.env.SHARED_LINK_SERVER_FETCH_ENABLED;
   try {
+    process.env.SHARED_LINK_SERVER_FETCH_ENABLED = "true";
     globalThis.fetch = async()=>new Response(html,{headers:{"Content-Type":"text/html"}});
     const response=await POST(new Request("https://example.test/api/shared-link/inspect",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({url,retrieve:true})}));
     const result=await response.json();
@@ -76,7 +84,20 @@ test("API retrieval returns a conversation the client can send to PDF controls",
     assert.equal(response.headers.get("cache-control"),"no-store");
     globalThis.fetch = async()=>new Response("blocked",{status:403});
     const blocked=await POST(new Request("https://example.test/api/shared-link/inspect",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({url,retrieve:true})}));
-    assert.equal(blocked.status,422);
-    assert.equal((await blocked.json()).conversionReady,false);
-  } finally {globalThis.fetch=original;}
+    assert.equal(blocked.status,502);
+    const blockedResult = await blocked.json();
+    assert.equal(blockedResult.conversionReady,false);
+    assert.equal(blockedResult.code,"SHARE_UNAVAILABLE");
+
+    globalThis.fetch = async()=>new Response("upstream failure",{status:503});
+    const upstream=await POST(new Request("https://example.test/api/shared-link/inspect",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({url,retrieve:true})}));
+    assert.equal(upstream.status,502);
+    const upstreamResult=await upstream.json();
+    assert.equal(upstreamResult.conversionReady,false);
+    assert.equal(upstreamResult.code,"UPSTREAM_UNAVAILABLE");
+  } finally {
+    globalThis.fetch=original;
+    if (originalFlag === undefined) delete process.env.SHARED_LINK_SERVER_FETCH_ENABLED;
+    else process.env.SHARED_LINK_SERVER_FETCH_ENABLED = originalFlag;
+  }
 });
