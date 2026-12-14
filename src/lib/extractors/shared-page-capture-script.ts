@@ -85,38 +85,80 @@ export const CHATGPT_DOM_CAPTURE_SCRIPT = String.raw`(async function () {
       || shell.getAttribute("data-message-uuid");
     var ordinal = parseOrdinal(element, shell);
     if (messageId && messageId.trim()) {
-      return { id: role + ":" + messageId.trim(), quality: "strong", ordinal: ordinal };
+      return { id: role + ":" + messageId.trim(), quality: "strong", ordinal: ordinal, groupScoped: false };
     }
+
+    // Turn keys and turn-level DOM ids identify a container, not necessarily
+    // one message. A container can hold multiple assistant messages.
     var turnKey = element.getAttribute("data-turn-key") || shell.getAttribute("data-turn-key");
     if (turnKey && turnKey.trim()) {
-      return { id: "group:" + role + ":" + turnKey.trim(), quality: "strong", ordinal: ordinal };
+      return { id: "group:" + role + ":" + turnKey.trim(), quality: "strong", ordinal: ordinal, groupScoped: true };
     }
+
     var testId = element.getAttribute("data-testid") || shell.getAttribute("data-testid");
     var direct = element.getAttribute("data-turn-id") || shell.getAttribute("data-turn-id") || testId || shell.id;
     if (direct && direct.trim()) {
-      return { id: role + ":" + direct.trim(), quality: "strong", ordinal: ordinal };
+      return { id: "group:" + role + ":" + direct.trim(), quality: "strong", ordinal: ordinal, groupScoped: true };
     }
     return {
       id: "context:" + iteration + ":" + role + ":" + fallbackIndex,
       quality: "contextual",
-      ordinal: undefined
+      ordinal: undefined,
+      groupScoped: false
     };
+  }
+  function hasSameRoleAncestor(element, role, shell) {
+    var ancestor = element.parentElement;
+    while (ancestor) {
+      if (getRole(ancestor) === role) return true;
+      if (ancestor === shell) break;
+      ancestor = ancestor.parentElement;
+    }
+    return false;
   }
   function discoverCandidates(iteration) {
     var raw = Array.prototype.slice.call(document.querySelectorAll(ROLE_SELECTOR));
     var fallback = Array.prototype.slice.call(document.querySelectorAll(FALLBACK_ROLE_SELECTOR));
     if (!raw.length) raw = raw.concat(fallback);
-    var seen = new Set();
-    var result = [];
+
+    // First remove nested role markers that belong to an already selected
+    // message. Then count messages within each shared turn-level identity.
+    var staged = [];
+    var groupCounts = new Map();
     for (var i = 0; i < raw.length; i++) {
       var node = raw[i];
       var role = getRole(node);
       if (!role || !isVisible(node)) continue;
+      var shell = messageShell(node);
+      if (hasSameRoleAncestor(node, role, shell)) continue;
       var identity = identify(node, role, i, iteration);
-      var key = role + "|" + identity.id;
+      staged.push({ element: node, role: role, identity: identity });
+      if (identity.groupScoped) {
+        groupCounts.set(identity.id, (groupCounts.get(identity.id) || 0) + 1);
+      }
+    }
+
+    var groupPositions = new Map();
+    var seen = new Set();
+    var result = [];
+    for (var j = 0; j < staged.length; j++) {
+      var candidate = staged[j];
+      var identity = candidate.identity;
+      if (identity.groupScoped) {
+        var groupId = identity.id;
+        var position = groupPositions.get(groupId) || 0;
+        groupPositions.set(groupId, position + 1);
+        identity.id = groupId + ":message:" + position;
+
+        // A positional suffix prevents message loss, but it is not a true
+        // per-message source ID. Keep such captures visibly partial when a
+        // turn contains multiple messages with the same role.
+        if ((groupCounts.get(groupId) || 0) > 1) identity.quality = "contextual";
+      }
+      var key = candidate.role + "|" + identity.id;
       if (seen.has(key)) continue;
       seen.add(key);
-      result.push({ element: node, role: role, identity: identity });
+      result.push(candidate);
     }
     return result;
   }
