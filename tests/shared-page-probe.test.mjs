@@ -39,5 +39,5 @@ test("classifies login and unknown content safely", () => {
 });
 
 test("rejects enormous HTML samples", () => {
-  assert.throws(() => inspectUserProvidedSharedHtml("x".repeat(2_000_001)), /2 MB/);
+  assert.throws(() => inspectUserProvidedSharedHtml("x".repeat(8_000_001)), /8 MB/);
 });
