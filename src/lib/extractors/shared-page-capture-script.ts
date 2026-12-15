@@ -18,6 +18,7 @@ export const CHATGPT_DOM_CAPTURE_SCRIPT = String.raw`(async function () {
   var FAST_WAITS = [280, 480, 760, 1100];
   var RECOVERY_WAIT = 850;
   var SETTLE_MS = 120;
+  var MUTATION_QUIET_MS = 200;
   var REQUIRED_TAIL_PASSES = 2;
   var REQUIRED_TOP_PASSES = 3;
   var TOP_TOLERANCE = 2;
@@ -46,6 +47,46 @@ export const CHATGPT_DOM_CAPTURE_SCRIPT = String.raw`(async function () {
   function escapeHtml(value) {
     return String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;")
       .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+  function isSupportedMobileMessage(entry) {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) return false;
+    var message = entry.message && typeof entry.message === "object" && !Array.isArray(entry.message)
+      ? entry.message : entry;
+    return Boolean(message.author && typeof message.author === "object"
+      && typeof message.author.role === "string"
+      && message.content && typeof message.content === "object" && !Array.isArray(message.content));
+  }
+  function showHtmlDownloadFallback(html) {
+    var fallbackPanel = null;
+    var objectUrl = null;
+    try {
+      if (typeof Blob !== "function" || !window.URL
+        || typeof window.URL.createObjectURL !== "function") return false;
+      objectUrl = window.URL.createObjectURL(new Blob([html], { type: "text/html;charset=utf-8" }));
+      fallbackPanel = createPanel();
+      fallbackPanel.cancel.hidden = true;
+      fallbackPanel.copy.hidden = true;
+      fallbackPanel.close.hidden = false;
+      fallbackPanel.status.textContent = "Clipboard access is unavailable. Use Download HTML fallback below, then import the saved file on your PDF website.";
+      fallbackPanel.bar.style.width = "100%";
+      fallbackPanel.download.href = objectUrl;
+      fallbackPanel.download.download = "chatgpt-conversation-capture.html";
+      fallbackPanel.download.hidden = false;
+      fallbackPanel.download.addEventListener("click", function () {
+        fallbackPanel.status.textContent = "Download started. Return to the PDF website and import the captured HTML file.";
+      });
+      fallbackPanel.close.addEventListener("click", function () {
+        fallbackPanel.panel.remove();
+        if (objectUrl && window.URL) window.URL.revokeObjectURL(objectUrl);
+      }, { once: true });
+      return true;
+    } catch (_) {
+      if (fallbackPanel && fallbackPanel.panel) fallbackPanel.panel.remove();
+      if (objectUrl && window.URL) {
+        try { window.URL.revokeObjectURL(objectUrl); } catch (_) { /* best effort */ }
+      }
+      return false;
+    }
   }
   function normalizeText(value) {
     return String(value || "").replace(/\s+/g, " ").trim();
@@ -85,38 +126,80 @@ export const CHATGPT_DOM_CAPTURE_SCRIPT = String.raw`(async function () {
       || shell.getAttribute("data-message-uuid");
     var ordinal = parseOrdinal(element, shell);
     if (messageId && messageId.trim()) {
-      return { id: role + ":" + messageId.trim(), quality: "strong", ordinal: ordinal };
+      return { id: role + ":" + messageId.trim(), quality: "strong", ordinal: ordinal, groupScoped: false };
     }
+
+    // Turn keys and turn-level DOM ids identify a container, not necessarily
+    // one message. A container can hold multiple assistant messages.
     var turnKey = element.getAttribute("data-turn-key") || shell.getAttribute("data-turn-key");
     if (turnKey && turnKey.trim()) {
-      return { id: "group:" + role + ":" + turnKey.trim(), quality: "strong", ordinal: ordinal };
+      return { id: "group:" + role + ":" + turnKey.trim(), quality: "strong", ordinal: ordinal, groupScoped: true };
     }
+
     var testId = element.getAttribute("data-testid") || shell.getAttribute("data-testid");
     var direct = element.getAttribute("data-turn-id") || shell.getAttribute("data-turn-id") || testId || shell.id;
     if (direct && direct.trim()) {
-      return { id: role + ":" + direct.trim(), quality: "strong", ordinal: ordinal };
+      return { id: "group:" + role + ":" + direct.trim(), quality: "strong", ordinal: ordinal, groupScoped: true };
     }
     return {
       id: "context:" + iteration + ":" + role + ":" + fallbackIndex,
       quality: "contextual",
-      ordinal: undefined
+      ordinal: undefined,
+      groupScoped: false
     };
+  }
+  function hasSameRoleAncestor(element, role, shell) {
+    var ancestor = element.parentElement;
+    while (ancestor) {
+      if (getRole(ancestor) === role) return true;
+      if (ancestor === shell) break;
+      ancestor = ancestor.parentElement;
+    }
+    return false;
   }
   function discoverCandidates(iteration) {
     var raw = Array.prototype.slice.call(document.querySelectorAll(ROLE_SELECTOR));
     var fallback = Array.prototype.slice.call(document.querySelectorAll(FALLBACK_ROLE_SELECTOR));
     if (!raw.length) raw = raw.concat(fallback);
-    var seen = new Set();
-    var result = [];
+
+    // First remove nested role markers that belong to an already selected
+    // message. Then count messages within each shared turn-level identity.
+    var staged = [];
+    var groupCounts = new Map();
     for (var i = 0; i < raw.length; i++) {
       var node = raw[i];
       var role = getRole(node);
       if (!role || !isVisible(node)) continue;
+      var shell = messageShell(node);
+      if (hasSameRoleAncestor(node, role, shell)) continue;
       var identity = identify(node, role, i, iteration);
-      var key = role + "|" + identity.id;
+      staged.push({ element: node, role: role, identity: identity });
+      if (identity.groupScoped) {
+        groupCounts.set(identity.id, (groupCounts.get(identity.id) || 0) + 1);
+      }
+    }
+
+    var groupPositions = new Map();
+    var seen = new Set();
+    var result = [];
+    for (var j = 0; j < staged.length; j++) {
+      var candidate = staged[j];
+      var identity = candidate.identity;
+      if (identity.groupScoped) {
+        var groupId = identity.id;
+        var position = groupPositions.get(groupId) || 0;
+        groupPositions.set(groupId, position + 1);
+        identity.id = groupId + ":message:" + position;
+
+        // A positional suffix prevents message loss, but it is not a true
+        // per-message source ID. Keep such captures visibly partial when a
+        // turn contains multiple messages with the same role.
+        if ((groupCounts.get(groupId) || 0) > 1) identity.quality = "contextual";
+      }
+      var key = candidate.role + "|" + identity.id;
       if (seen.has(key)) continue;
       seen.add(key);
-      result.push({ element: node, role: role, identity: identity });
+      result.push(candidate);
     }
     return result;
   }
@@ -292,28 +375,73 @@ export const CHATGPT_DOM_CAPTURE_SCRIPT = String.raw`(async function () {
       window.dispatchEvent(new Event("scroll"));
     }
   }
-  function waitForMutation(root, timeoutMs) {
+  function nodeTouchesConversationMessage(node) {
+    if (!node) return false;
+    var element = node.nodeType === 1 ? node : node.parentElement;
+    if (!element) return false;
+    if (typeof element.matches === "function" && element.matches(ROLE_SELECTOR)) return true;
+    if (typeof element.closest === "function" && element.closest(ROLE_SELECTOR)) return true;
+    return typeof element.querySelector === "function" && Boolean(element.querySelector(ROLE_SELECTOR));
+  }
+  function mutationTouchesConversationMessage(mutation) {
+    if (mutation.type === "attributes" || mutation.type === "characterData") {
+      return nodeTouchesConversationMessage(mutation.target);
+    }
+    if (mutation.type !== "childList") return false;
+    if (nodeTouchesConversationMessage(mutation.target)) return true;
+    var changedNodes = Array.prototype.slice.call(mutation.addedNodes)
+      .concat(Array.prototype.slice.call(mutation.removedNodes));
+    return changedNodes.some(nodeTouchesConversationMessage);
+  }
+  function waitForMutationQuiet(root, timeoutMs, requestedQuietMs) {
     return new Promise(function (resolve) {
+      var quietMs = typeof requestedQuietMs === "number" && Number.isFinite(requestedQuietMs)
+        ? Math.max(0, requestedQuietMs) : MUTATION_QUIET_MS;
       if (!window.MutationObserver || !root) {
-        window.setTimeout(function () { resolve(false); }, timeoutMs);
+        window.setTimeout(function () { resolve(false); }, timeoutMs + quietMs);
         return;
       }
+
       var finished = false;
-      var observer = new MutationObserver(function () {
+      var changed = false;
+      var quietTimer = null;
+      var firstMutationTimer = null;
+      var hardTimer = null;
+      var observer = null;
+      function finish() {
         if (finished) return;
         finished = true;
-        observer.disconnect();
-        window.clearTimeout(timer);
-        resolve(true);
+        if (observer) observer.disconnect();
+        if (quietTimer !== null) window.clearTimeout(quietTimer);
+        if (firstMutationTimer !== null) window.clearTimeout(firstMutationTimer);
+        if (hardTimer !== null) window.clearTimeout(hardTimer);
+        resolve(changed);
+      }
+
+      observer = new MutationObserver(function (mutations) {
+        if (finished || !mutations.some(mutationTouchesConversationMessage)) return;
+        changed = true;
+        if (firstMutationTimer !== null) {
+          window.clearTimeout(firstMutationTimer);
+          firstMutationTimer = null;
+        }
+        if (quietTimer !== null) window.clearTimeout(quietTimer);
+        quietTimer = window.setTimeout(finish, quietMs);
       });
-      observer.observe(root, { childList: true, subtree: true, attributes: true,
-        attributeFilter: ["data-message-author-role","data-conversation-role","data-role","data-turn-key","data-turn-id","data-message-id","data-message-uuid","data-testid","hidden","aria-hidden"] });
-      var timer = window.setTimeout(function () {
-        if (finished) return;
-        finished = true;
-        observer.disconnect();
-        resolve(false);
+      observer.observe(root, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        characterData: true,
+        attributeFilter: ["data-message-author-role","data-conversation-role","data-role","data-turn-key","data-turn-id","data-message-id","data-message-uuid","data-testid","hidden","aria-hidden"]
+      });
+
+      // No conversation mutation: preserve the original bounded wait. After a
+      // mutation, require a quiet window, but cap the full wait at timeout+quiet.
+      firstMutationTimer = window.setTimeout(function () {
+        if (!changed) finish();
       }, timeoutMs);
+      hardTimer = window.setTimeout(finish, timeoutMs + quietMs);
     });
   }
   function wait(ms) {
@@ -355,7 +483,7 @@ export const CHATGPT_DOM_CAPTURE_SCRIPT = String.raw`(async function () {
     } else if (point.range > 0 && range > 0 && point.position > range) {
       target = Math.min(range, (point.position / point.range) * range);
     }
-    var pending = waitForMutation(element, 260);
+    var pending = waitForMutationQuiet(element, 260, 50);
     setScrollPosition(element, target, negative);
     fireScroll(element);
     return pending.then(function () { return wait(50); }).then(function () {
@@ -425,37 +553,67 @@ export const CHATGPT_DOM_CAPTURE_SCRIPT = String.raw`(async function () {
   }
   var sourceUrl = location.origin + location.pathname.replace(/\/$/, "");
   var title = document.title.replace(/\s*[|–—-]\s*ChatGPT\s*$/i, "").trim() || "ChatGPT Conversation";
+  var mobileCaptureWarning = "";
   var mobileScript = document.querySelector("script#__WEB_MOBILE_DATA__");
   var mobileJson = mobileScript ? (mobileScript.textContent || "") : "";
   if (mobileJson) {
     var mobilePayload;
-    try { mobilePayload = JSON.parse(mobileJson); }
-    catch (_) { alert("ChatGPT capture: the embedded conversation payload is malformed."); return; }
-    if (mobilePayload && mobilePayload.kind === "not_found") {
+    try {
+      mobilePayload = JSON.parse(mobileJson);
+    } catch (_) {
+      mobileCaptureWarning = "The embedded transcript was malformed; trying rendered-message capture instead.";
+    }
+
+    var mobileProtocol = mobilePayload && mobilePayload.conversationSourceProtocol;
+    var supportedMobileProtocol = mobileProtocol === "2" || mobileProtocol === 2;
+    if (typeof mobilePayload === "undefined") {
+      // JSON parsing already set a precise malformed-payload warning above.
+    } else if (!mobilePayload || typeof mobilePayload !== "object" || Array.isArray(mobilePayload)) {
+      mobileCaptureWarning = "The embedded transcript is not a recognized data object; trying rendered-message capture instead.";
+    } else if (!supportedMobileProtocol) {
+      mobileCaptureWarning = "The embedded transcript protocol is unsupported; trying rendered-message capture instead.";
+    } else if (supportedMobileProtocol && mobilePayload.kind === "not_found") {
       var failedStatus = mobilePayload.failedEntity && mobilePayload.failedEntity.status;
       alert(failedStatus >= 500
         ? "ChatGPT did not return this transcript (upstream HTTP " + failedStatus + "). Try a ChatGPT data export."
         : "ChatGPT could not find this shared conversation. It may be deleted, unshared, or restricted.");
       return;
-    }
-    var mobileMessages = mobilePayload && mobilePayload.conversation && mobilePayload.conversation.messages;
-    if (mobilePayload && mobilePayload.kind === "conversation" && Array.isArray(mobileMessages) && mobileMessages.length) {
-      var safeJson = mobileJson.replace(/<\/script/gi, "<\\/script");
-      var mobileHtml = "<!doctype html><html><head><meta charset='utf-8'><title>" + escapeHtml(title)
-        + "</title><meta name='chatpdf-capture-source' content='" + escapeHtml(sourceUrl)
-        + "'></head><body><script id='__WEB_MOBILE_DATA__' type='application/json'>" + safeJson
-        + "</script></body></html>";
-      if (new TextEncoder().encode(mobileHtml).length > MAX_HTML_BYTES) {
-        alert("ChatGPT capture: the embedded transcript exceeds the 8 MB limit. Use a ChatGPT JSON export.");
-        return;
+    } else if (supportedMobileProtocol && mobilePayload.kind === "conversation") {
+      var mobileConversation = mobilePayload.conversation;
+      var mobileMessages = mobileConversation && mobileConversation.messages;
+      var validMobileMessages = Array.isArray(mobileMessages)
+        && mobileMessages.length > 0
+        && mobileMessages.length <= MAX_MESSAGES
+        && mobileMessages.every(isSupportedMobileMessage);
+
+      if (validMobileMessages) {
+        var safeJson = mobileJson.replace(/<\/script/gi, "<\\/script");
+        var mobileTitle = mobileConversation && typeof mobileConversation.title === "string"
+          ? mobileConversation.title : title;
+        var mobileHtml = "<!doctype html><html><head><meta charset='utf-8'><title>" + escapeHtml(mobileTitle)
+          + "</title><meta name='chatpdf-capture-source' content='" + escapeHtml(sourceUrl)
+          + "'></head><body><script id='__WEB_MOBILE_DATA__' type='application/json'>" + safeJson
+          + "</script></body></html>";
+        if (new TextEncoder().encode(mobileHtml).length <= MAX_HTML_BYTES) {
+          try {
+            if (!navigator.clipboard || typeof navigator.clipboard.writeText !== "function") {
+              throw new Error("Clipboard writing is unavailable.");
+            }
+            await navigator.clipboard.writeText(mobileHtml);
+            alert("Copied the embedded ChatGPT transcript (" + mobileMessages.length + " messages). Return to your PDF website and click Import captured conversation.");
+          } catch (_) {
+            if (!showHtmlDownloadFallback(mobileHtml)) {
+              alert("Clipboard access and the local download fallback were blocked. Allow file downloads or use a ChatGPT data export.");
+            }
+          }
+          return;
+        }
+        mobileCaptureWarning = "The embedded transcript exceeds 8 MB; trying bounded rendered-message capture instead.";
+      } else {
+        mobileCaptureWarning = "The embedded conversation uses an unsupported or incomplete message schema; trying rendered-message capture instead.";
       }
-      try {
-        await navigator.clipboard.writeText(mobileHtml);
-        alert("Copied the embedded ChatGPT transcript (" + mobileMessages.length + " messages). Return to your PDF website and click Import captured conversation.");
-      } catch (_) {
-        alert("ChatGPT capture: clipboard access was blocked. Use ChatGPT's data export or copy the page source manually.");
-      }
-      return;
+    } else if (supportedMobileProtocol) {
+      mobileCaptureWarning = "The embedded response type is unsupported; trying rendered-message capture instead.";
     }
   }
   if (isStreaming()) {
@@ -463,7 +621,8 @@ export const CHATGPT_DOM_CAPTURE_SCRIPT = String.raw`(async function () {
     return;
   }
   if (discoverCandidates(0).length === 0) {
-    alert("ChatGPT capture: no semantic conversation messages were found on this page.");
+    alert("ChatGPT capture: no semantic conversation messages were found on this page."
+      + (mobileCaptureWarning ? "\n" + mobileCaptureWarning : ""));
     return;
   }
 
@@ -515,7 +674,7 @@ export const CHATGPT_DOM_CAPTURE_SCRIPT = String.raw`(async function () {
 
   function updatePanel(phase) {
     var elapsed = Math.round((performance.now() - started) / 1000);
-    panel.status.textContent = phase + "\n"
+    panel.status.textContent = (mobileCaptureWarning ? mobileCaptureWarning + "\n" : "") + phase + "\n"
       + messageStore.size + " captured messages · " + iteration + " scroll passes · "
       + elapsed + "s elapsed\n"
       + "Top stability: " + topStability + "/" + REQUIRED_TOP_PASSES
@@ -595,10 +754,11 @@ export const CHATGPT_DOM_CAPTURE_SCRIPT = String.raw`(async function () {
     };
   }
   function waitAndSettle(position, timeout, settle) {
-    var pending = waitForMutation(scrollElement, timeout);
+    var quietWindow = Math.max(settle, MUTATION_QUIET_MS);
+    var pending = waitForMutationQuiet(scrollElement, timeout, quietWindow);
     setScrollPosition(scrollElement, position, negativeScroll);
     fireScroll(scrollElement);
-    return pending.then(function () { return wait(settle); });
+    return pending;
   }
   function finishHtml() {
     var messages = order.map(function (id) { return messageStore.get(id); }).filter(Boolean);
@@ -669,7 +829,8 @@ export const CHATGPT_DOM_CAPTURE_SCRIPT = String.raw`(async function () {
     var blobUrl = URL.createObjectURL(new Blob([docHtml], { type: "text/html;charset=utf-8" }));
     panel.download.href = blobUrl;
     panel.download.download = "chatgpt-conversation-capture.html";
-    panel.status.textContent = (complete ? "Full history verified." : "Partial capture — review the warning.")
+    panel.status.textContent = (mobileCaptureWarning ? mobileCaptureWarning + "\n" : "")
+      + (complete ? "Full history verified." : "Partial capture — review the warning.")
       + "\n" + messages.length + " messages · " + iteration + " scroll passes."
       + (stopReason ? "\nReason: " + stopReason : "")
       + (finalGaps.length ? "\nOrdinal gaps: " + finalGaps.map(function (gap) { return gap.from + "–" + gap.to; }).join(", ") : "")
@@ -717,8 +878,7 @@ export const CHATGPT_DOM_CAPTURE_SCRIPT = String.raw`(async function () {
           break;
         }
         var topWait = topStability === 0 ? 650 : (topStability === 1 ? 1000 : 1500);
-        await waitForMutation(scrollElement, topWait);
-        await wait(80);
+        await waitForMutationQuiet(scrollElement, topWait, MUTATION_QUIET_MS);
         if (!assertCaptureCanContinue()) break;
         latest = captureSnapshot();
         var atTop = scrollPosition(scrollElement, negativeScroll) <= TOP_TOLERANCE;
@@ -812,7 +972,8 @@ export const CHATGPT_DOM_CAPTURE_SCRIPT = String.raw`(async function () {
         panel.close.hidden = false;
       }
     } else if (!messageStore.size) {
-      panel.status.textContent = "No message content could be captured. Try again after the conversation finishes loading, or use a ChatGPT data export.";
+      panel.status.textContent = (mobileCaptureWarning ? mobileCaptureWarning + "\n" : "")
+        + "No message content could be captured. Try again after the conversation finishes loading, or use a ChatGPT data export.";
       panel.cancel.hidden = true;
       panel.close.hidden = false;
     }

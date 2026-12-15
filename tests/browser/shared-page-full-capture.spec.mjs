@@ -95,7 +95,7 @@ test("full capture scans virtualized history, verifies continuity, and restores 
 
   expect(result.count).toBe(totalMessages);
   expect(result.ids).toEqual(Array.from({ length: totalMessages }, (_, index) =>
-    index % 2 === 0 ? "user:message-" + index : "group:assistant:turn-" + Math.floor(index / 2)
+    index % 2 === 0 ? "user:message-" + index : "group:assistant:turn-" + Math.floor(index / 2) + ":message:0"
   ));
   expect(result.text).toHaveLength(totalMessages);
   for (let index = 0; index < totalMessages; index++) {
@@ -194,5 +194,62 @@ test("a cancelled scan is exported as known-partial with an explicit reason", as
   });
   expect(diagnostics.state).toBe("known-partial");
   expect(diagnostics.reason).toBe("user-cancelled");
+  await context.close();
+});
+
+
+test("multiple same-role messages inside one shared turn key are retained and marked partial", async ({ browser }) => {
+  const context = await browser.newContext({ permissions: ["clipboard-read", "clipboard-write"] });
+  const page = await context.newPage();
+  const groupedFixture = `<!doctype html><html><head><title>Grouped assistant messages - ChatGPT</title></head><body>
+    <main><section data-turn-key="shared-turn">
+      <article data-message-author-role="user"><p>One user prompt.</p></article>
+      <article data-message-author-role="assistant"><p>First assistant message.</p></article>
+      <article data-message-author-role="assistant"><p>Second assistant message.</p></article>
+    </section></main>
+  </body></html>`;
+  await page.route("https://chatgpt.com/share/**", route => route.fulfill({
+    status: 200,
+    contentType: "text/html",
+    body: groupedFixture,
+  }));
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: async text => { window.__chatpdfCapturedHtml = text; } },
+    });
+  });
+
+  await page.goto(share);
+  await page.addScriptTag({ content: captureScript });
+  await expect(page.locator("#chatpdf-capture-copy")).toBeVisible({ timeout: 30_000 });
+  await page.locator("#chatpdf-capture-copy").click();
+  await expect(page.locator("#chatpdf-capture-copy")).toHaveText("Copied");
+
+  const result = await page.evaluate(() => {
+    const parsed = new DOMParser().parseFromString(window.__chatpdfCapturedHtml, "text/html");
+    const messages = Array.from(parsed.querySelectorAll("[data-message-author-role]"));
+    const diagnostics = JSON.parse(decodeURIComponent(
+      parsed.querySelector('meta[name="chatpdf-capture-diagnostics"]').content
+    ));
+    return {
+      messages: messages.map(message => ({
+        role: message.getAttribute("data-message-author-role"),
+        text: message.textContent.trim(),
+      })),
+      diagnostics,
+    };
+  });
+
+  expect(result.messages).toHaveLength(3);
+  expect(result.messages.map(message => message.text)).toEqual([
+    "One user prompt.",
+    "First assistant message.",
+    "Second assistant message.",
+  ]);
+  expect(result.messages.filter(message => message.role === "assistant")).toHaveLength(2);
+  expect(result.diagnostics.uniqueParsedMessages).toBe(3);
+  expect(result.diagnostics.state).toBe("known-partial");
+  expect(result.diagnostics.reason).toBe("identity-conflict");
   await context.close();
 });
