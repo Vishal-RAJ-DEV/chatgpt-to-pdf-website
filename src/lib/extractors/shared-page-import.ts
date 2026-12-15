@@ -11,6 +11,7 @@ const MAX_SEARCH_NODES = 100_000;
 const MAX_SEARCH_DEPTH = 60;
 const MAX_MESSAGES = 10_000;
 const MAX_STREAM_CHUNKS = 10_000;
+const MAX_DEFERRED_PROMISES = 10_000;
 
 type JsonObject = Record<string, unknown>;
 type ImportedConversation = { conversation: ConversationData; warnings: string[] };
@@ -169,16 +170,38 @@ function decodeTurboStream(stream: string): unknown {
   }
 
   const promises = new Map<number, unknown>();
+  let deferredCount = 0;
   for (const line of lines) {
+    if (!line) continue;
+    if (!line.startsWith("P")) continue;
+
     const match = /^P(\d+):(.*)$/.exec(line);
-    if (!match) continue;
+    if (!match) {
+      throw new SharedImportError("INVALID_SHARE_PAYLOAD", "The shared page contains a malformed deferred stream entry.");
+    }
+    if (++deferredCount > MAX_DEFERRED_PROMISES) {
+      throw new SharedImportError("SHARE_TOO_COMPLEX", "The shared page contains too many deferred conversation entries.");
+    }
+
     const index = Number(match[1]);
-    if (!Number.isSafeInteger(index) || promises.has(index)) continue;
+    if (!Number.isSafeInteger(index) || promises.has(index)) {
+      throw new SharedImportError("INVALID_SHARE_PAYLOAD", "The shared page contains an invalid or duplicate deferred stream reference.");
+    }
+
+    let deferred: unknown;
     try {
-      const deferred: unknown = JSON.parse(match[2]);
-      if (Array.isArray(deferred)) promises.set(index, decodeGraph(deferred));
+      deferred = JSON.parse(match[2]);
     } catch {
-      // A malformed deferred slot remains unresolved; other graph entries can still be read.
+      throw new SharedImportError("INVALID_SHARE_PAYLOAD", "The shared page contains malformed deferred conversation data.");
+    }
+
+    // Deferred values are normally positional-flatten arrays. Preserve valid
+    // scalar/object values too, and reject malformed flattened graphs instead
+    // of silently dropping the promise and importing a partial root graph.
+    if (Array.isArray(deferred) && deferred.length > 0) {
+      promises.set(index, decodeGraph(deferred));
+    } else {
+      promises.set(index, deferred);
     }
   }
   return decodeGraph(values, promises);
