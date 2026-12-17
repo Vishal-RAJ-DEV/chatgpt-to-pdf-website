@@ -65,7 +65,7 @@ const PRESENTATIONS: Record<string, SharedImportFailurePresentation> = {
   SHARE_TOO_LARGE: {
     kind: "oversized",
     title: "The captured page exceeds the safe size limit",
-    explanation: "The HTML is larger than the importer's 8 MB limit. The importer stopped instead of processing an unbounded document.",
+    explanation: "HTML snapshots are limited to 8 MB. The browser importer can read embedded conversation data up to 24 MB. Oversized imports stop without cutting off messages.",
     nextStep: "Use the browser capture bookmarklet or import a ChatGPT data export. Do not split or truncate the HTML manually.",
     canRetry: false,
   },

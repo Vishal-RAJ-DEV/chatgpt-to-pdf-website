@@ -19,7 +19,7 @@ test("a validated share snapshot imports from clipboard and opens rich PDF previ
   await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: "http://127.0.0.1:3100" });
   await page.goto("/#inspector");
   await page.locator("#shared-link").fill(share);
-  await page.getByRole("button", { name: "Convert shared link to PDF" }).click();
+  await page.getByRole("button", { name: "Import conversation" }).click();
   await expect(page.getByText("Server retrieval is disabled", { exact: true })).toBeVisible();
   await expect(page.getByText("Capture ChatGPT (drag to bookmarks)")).toBeVisible();
 
@@ -41,7 +41,7 @@ test("clipboard snapshot from a different shared link is rejected", async ({ pag
   await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: "http://127.0.0.1:3100" });
   await page.goto("/#inspector");
   await page.locator("#shared-link").fill("https://chatgpt.com/share/696ac45b-70d8-8003-9ca4-320151e0816e");
-  await page.getByRole("button", { name: "Convert shared link to PDF" }).click();
+  await page.getByRole("button", { name: "Import conversation" }).click();
   await expect(page.getByText("Server retrieval is disabled", { exact: true })).toBeVisible();
 
   await page.evaluate(text => navigator.clipboard.writeText(text), snapshot);

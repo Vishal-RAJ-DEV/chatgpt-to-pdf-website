@@ -33,7 +33,7 @@ export function preparePrintPayload(conversation: unknown, preferences: unknown,
  * Open synchronously in a user click (so popup blockers permit it), with a
  * one-time same-origin postMessage handshake, not localStorage/cookies/network.
  */
-export function openPrintPreview(conversation: ConversationData, preferences: ExportPreferences, allowExternalImages = false, reserved?: Window): void {
+export function openPrintPreview(conversation: ConversationData, preferences: ExportPreferences, allowExternalImages = false): void {
   if (typeof window === "undefined") throw new Error("Browser print preview is unavailable on the server.");
   const payload = preparePrintPayload(conversation, preferences, allowExternalImages);
   let popup: Window | null = null;
@@ -41,13 +41,12 @@ export function openPrintPreview(conversation: ConversationData, preferences: Ex
     if (event.origin !== window.location.origin || event.source !== popup) return;
     if (!event.data || event.data.type !== PRINT_READY) return;
     window.removeEventListener("message", onMessage);
-    popup?.postMessage({ ...payload, autoPrint: Boolean(reserved) }, window.location.origin);
+    popup?.postMessage(payload, window.location.origin);
   };
   window.addEventListener("message", onMessage);
   // Link opens in a same-origin, dedicated Next.js page; no query parameters
   // contain conversation content. Separate tab = browser native PDF print.
-  popup = reserved ?? window.open("/print", "_blank");
-  if (reserved) reserved.location.replace("/print");
+  popup = window.open("/print", "_blank");
   if (!popup) {
     window.removeEventListener("message", onMessage);
     throw new Error("The browser blocked the print preview. Allow popups for this website and retry.");

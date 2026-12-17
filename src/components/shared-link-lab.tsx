@@ -14,8 +14,6 @@ import {
 } from "@/lib/extractors/shared-import-errors";
 
 import { validateChatGPTShareLink } from "@/lib/security/shared-link";
-import { DEFAULT_EXPORT_PREFERENCES } from "@/lib/conversation/preferences";
-import { openPrintPreview } from "@/lib/pdf/print-job";
 import { importOrigin } from "@/lib/security/import-origin";
 
 const serviceOrigin = importOrigin(process.env.NEXT_PUBLIC_SHARED_LINK_IMPORT_ORIGIN);
@@ -71,18 +69,11 @@ export function SharedLinkLab() {
     setProbeErrorCode(null);
     setCaptureFailure(null);
     setCaptureNotice("");
-    let preview: Window | null = null;
     try {
       const checkedLink = validateChatGPTShareLink(url);
       if (!checkedLink.ok) {
         setLinkResult(checkedLink);
         return;
-      }
-      // Reserve a tab during the click. Slow imports can outlive user activation.
-      preview = window.open("about:blank", "_blank");
-      if (preview) {
-        preview.document.title = "Preparing PDF";
-        preview.document.body.textContent = "Importing the conversation and preparing your PDF…";
       }
       const response = await fetch(serviceOrigin + "/api/shared-link/inspect", {
         credentials: "omit",
@@ -124,14 +115,6 @@ export function SharedLinkLab() {
             throw new ShareImportUiError("INVALID_CONVERSATION_RESPONSE", "The returned conversation did not pass runtime validation.");
           }
           record.conversation = checked.data;
-          if (preview && !preview.closed) {
-            try {
-              openPrintPreview(checked.data, DEFAULT_EXPORT_PREFERENCES, false, preview);
-              preview = null;
-            } catch {
-              record.message = "Conversation imported. Use the print controls below to open the preview.";
-            }
-          }
         }
       } else if (typeof record.code !== "string" || typeof record.message !== "string") {
         throw new ShareImportUiError("INVALID_API_RESPONSE", "The import service error response is missing its code or message.");
@@ -146,7 +129,6 @@ export function SharedLinkLab() {
         message: error instanceof Error ? error.message : "The import request could not be completed.",
       });
     } finally {
-      preview?.close();
       setBusy(false);
     }
   }
@@ -274,8 +256,8 @@ export function SharedLinkLab() {
           </p>
           <div className="mt-6 rounded-xl border border-[#dce7dc] bg-[#f7fbf7] p-4 text-[13px] leading-6 text-[#54725c]">
             {serviceOrigin
-              ? <>Conversion sends the public link to <strong>{serviceOrigin}</strong>. Browser capture and file imports stay on this device.</>
-              : <>Server-side retrieval is disabled by default. Open the share and use browser capture, or import a file locally.</>}
+              ? <>Import sends the public link to <strong>{serviceOrigin}</strong>. Browser capture and file imports stay on this device.</>
+              : <>Import sends the public link to this site. Browser capture and file imports stay on this device.</>}
           </div>
         </div>
 
@@ -289,7 +271,7 @@ export function SharedLinkLab() {
               className="mt-4 w-full rounded-xl border border-[#d6e4d8] bg-white px-4 py-3.5 text-[13px] text-[#274432] outline-none transition placeholder:text-[#a5b2a7] focus:border-[#439668] focus:ring-2 focus:ring-[#cdebd5]" />
             <button type="submit" disabled={busy || !url.trim()}
               className="mt-3 w-full rounded-xl bg-[#174d36] px-5 py-3.5 text-sm font-semibold text-white transition hover:bg-[#136342] disabled:cursor-not-allowed disabled:opacity-50">
-              {busy ? "Importing conversation…" : "Convert shared link to PDF"}
+              {busy ? "Importing conversation…" : "Import conversation"}
             </button>
           </form>
 

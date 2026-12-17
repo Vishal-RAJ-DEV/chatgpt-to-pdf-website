@@ -4,12 +4,13 @@
 
 1. Use Node 22.12 or newer and run `npm ci`. Install Chrome or Edge, or run `npx playwright install chromium` in the project directory.
 2. Set `SHARED_LINK_SERVER_FETCH_ENABLED=true` in `.env.local`. Leave `NEXT_PUBLIC_SHARED_LINK_IMPORT_ORIGIN` empty for local testing. The importer tries Chrome, Edge and the Playwright browser in order. For a custom executable set `SHARED_LINK_CHROMIUM_PATH` to its absolute path.
-3. Run `npm run dev` or rebuild with `npm run build` and then `npm start`. Open a public share through the form. Allow the preview tab and choose Save as PDF in the print dialog. If browser popups are disabled, the original tab retains the print controls.
-4. Verify message order, code and formulas against the original. A public share represents a snapshot. Attachments and unavailable branches may be missing.
+3. Run `npm run dev` or rebuild with `npm run build` and then `npm start`. Open a public share through the form. Choose **Import conversation**. Review the transcript and options on the same page. Only **Open print preview / Save as PDF** opens a print tab. Choose **Print / Save as PDF** there.
+4. Print settings are saved under `chatpdf.preferences.v1` on this device. Conversation text and permission to load remote images are excluded. Extension file settings take precedence for that import. Reset to defaults restores all messages. The dark Trebuchet preset prints replies only and uses available system fonts.
+5. Verify message order, code and formulas against the original. A public share represents a snapshot. Attachments and unavailable branches may be missing.
 
 If the HTTP client sees only a link preview, the server opens the canonical share in a fresh Chromium instance with scripts disabled. Only the requested document is permitted. The importer reads the embedded public transcript, then closes the browser. The existing Vercel guard still applies. Use an isolated server with Chromium installed and sufficient resources for browser processes. Do not supply login cookies.
 
-For an opt-in live test set `CHATPDF_TEST_SHARE` to a public test URL and `CHATPDF_TEST_MESSAGES` to the expected count. Run `npx playwright test tests/browser/live-public-import.spec.mjs` with the local importer enabled and Chromium installed. The test checks the print request, generates a PDF in memory and reads its speaker labels. Use non-sensitive test data because browser test failure traces may capture page content.
+For an opt-in live test set `CHATPDF_TEST_SHARE` to a public test URL and `CHATPDF_TEST_MESSAGES` to the expected count. Run `npx playwright test tests/browser/live-public-import.spec.mjs` with the local importer enabled and Chromium installed. Set `CHATPDF_TEST_LONG=true` to require more than ten pages at 14 pt with relaxed spacing. The test checks the print request, generates a PDF in memory and reads its speaker labels. Use non-sensitive test data because browser test failure traces may capture page content.
 
 ## Choose a path
 

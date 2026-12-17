@@ -13,7 +13,7 @@ async function inspectWith(page, status, body) {
   });
   await page.goto("/#inspector");
   await page.locator("#shared-link").fill(url);
-  await page.getByRole("button", { name: "Convert shared link to PDF" }).click();
+  await page.getByRole("button", { name: "Import conversation" }).click();
 }
 
 function failedRetrieval(code, message = "The import service returned a controlled failure.") {
@@ -64,7 +64,7 @@ test("upstream 503 is shown as an availability failure with deliberate retry", a
 
   await page.goto("/#inspector");
   await page.locator("#shared-link").fill(url);
-  await page.getByRole("button", { name: "Convert shared link to PDF" }).click();
+  await page.getByRole("button", { name: "Import conversation" }).click();
 
   const alert = page.locator('[role="alert"][aria-live="polite"]').filter({ hasText: "ChatGPT could not provide this share" });
   await expect(alert.getByText("ChatGPT could not provide this share", { exact: true })).toBeVisible();
