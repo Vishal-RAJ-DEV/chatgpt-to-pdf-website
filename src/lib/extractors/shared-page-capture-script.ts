@@ -167,7 +167,7 @@ export const CHATGPT_DOM_CAPTURE_SCRIPT = String.raw`(async function () {
       var turn = turns[i];
       var heading = turn.firstElementChild;
       if (!heading || heading.tagName !== "H4" || !isVisible(turn)) continue;
-      var label = normalizeText(heading.textContent);
+      var label = normalizeText(heading.getAttribute("aria-label") || heading.textContent);
       var role = /^You said\s*:?$/i.test(label) ? "user"
         : /^ChatGPT said\s*:?$/i.test(label) ? "assistant" : null;
       if (!role) continue;
@@ -177,10 +177,13 @@ export const CHATGPT_DOM_CAPTURE_SCRIPT = String.raw`(async function () {
     return result;
   }
   function discoverCandidates(iteration) {
+    // A share can have nested user bubbles but no legacy assistant markers.
+    var publicTurns = listCandidates();
+    if (publicTurns.length) return publicTurns;
     var raw = Array.prototype.slice.call(document.querySelectorAll(ROLE_SELECTOR));
     var fallback = Array.prototype.slice.call(document.querySelectorAll(FALLBACK_ROLE_SELECTOR));
     if (!raw.length) raw = raw.concat(fallback);
-    if (!raw.length) return listCandidates();
+
 
     // First remove nested role markers that belong to an already selected
     // message. Then count messages within each shared turn-level identity.

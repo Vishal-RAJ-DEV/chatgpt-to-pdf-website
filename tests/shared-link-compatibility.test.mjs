@@ -359,8 +359,8 @@ test("complete labels are rejected when stable-pass or unique-message evidence i
 
 test("public Conversation list preserves repeated prompts, order and rich blocks", async () => {
   const turns = Array.from({ length: 6 }, (_, i) => `
-    <li><h4>You said:</h4><p>Again</p></li>
-    <li><h4>ChatGPT said:</h4><p>Answer ${i}</p><pre><code class="language-cpp">int x = ${i};</code></pre>
+    <li><h4 aria-label="You said:"></h4><div data-user-message-bubble><p>Again</p></div></li>
+    <li><h4 aria-label="ChatGPT said:"></h4><p>Answer ${i}</p><pre><code class="language-cpp">int x = ${i};</code></pre>
       <ol><li>detail</li></ol><button>Copy</button></li>`).join("");
   const html = `<ol aria-label="Conversation">${turns}</ol>`;
   const { conversation } = await retrieveSharedConversation(url, async () =>

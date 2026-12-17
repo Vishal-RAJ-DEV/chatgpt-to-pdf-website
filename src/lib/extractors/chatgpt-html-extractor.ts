@@ -60,8 +60,7 @@ function discoverCandidates(root: HtmlNode): Candidate[] {
     if (role && !withinRole) result.push({ marker: node, role, order: result.length });
     for (const child of children(node)) scan(child, withinRole || Boolean(role));
   }
-  scan(root, false);
-  if (result.length) return result;
+  // The legacy markers can cover only user bubbles on this layout.
 
   // Public shares may expose only an accessible ordered list. Restrict
   // detection to direct turns so quoted headings in answers stay content.
@@ -72,7 +71,7 @@ function discoverCandidates(root: HtmlNode): Candidate[] {
         if (tag(marker) !== "li" || ignored(marker)) continue;
         const heading = children(marker).find(child => tag(child));
         if (!heading || tag(heading) !== "h4") continue;
-        const label = normalizedText(textOf(heading));
+        const label = normalizedText(attr(heading, "aria-label") || textOf(heading));
         const role = /^You said\s*:?$/i.test(label) ? "user"
           : /^ChatGPT said\s*:?$/i.test(label) ? "assistant" : null;
         if (role) result.push({ marker, role, speakerHeading: heading, order: result.length });
@@ -82,6 +81,7 @@ function discoverCandidates(root: HtmlNode): Candidate[] {
     for (const child of children(node)) scanLists(child);
   }
   scanLists(root);
+  if (!result.length) scan(root, false);
   return result;
 }
 

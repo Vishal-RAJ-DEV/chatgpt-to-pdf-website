@@ -257,7 +257,7 @@ test("multiple same-role messages inside one shared turn key are retained and ma
 test("public share list keeps 12 ordered messages across repeated capture passes", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   const turns = Array.from({ length: 12 }, (_, i) =>
-    `<li><h4>${i % 2 ? "ChatGPT" : "You"} said:</h4><p>Turn ${i}</p></li>`).join("");
+    `<li><h4 aria-label="${i % 2 ? "ChatGPT" : "You"} said:"></h4><p ${i % 2 ? "" : "data-user-message-bubble"}>Turn ${i}</p></li>`).join("");
   await page.route(share, route => route.fulfill({
     contentType: "text/html",
     body: `<main><ol aria-label="Conversation">${turns}</ol></main>`,
