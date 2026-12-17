@@ -59,6 +59,10 @@ export function PrintDocumentClient() {
         setAvailable(true);
         const notes=[diagrams.failed?`${diagrams.failed} diagram(s) retained as source`:"",missingImages?`${missingImages} image(s) shown as placeholders`:""].filter(Boolean);
         setStatus(notes.length?`Ready. ${notes.join("; ")}. Select Print / Save as PDF.`:"Ready. Select Print / Save as PDF, then choose Save as PDF in your browser.");
+        if (event.data.autoPrint === true) {
+          document.title = printTitle.current;
+          window.print();
+        }
       } catch (error) {
         setStatus(error instanceof Error ? error.message : "Unable to render the conversation safely.");
       }

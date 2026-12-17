@@ -14,6 +14,8 @@ import {
 } from "@/lib/extractors/shared-import-errors";
 
 import { validateChatGPTShareLink } from "@/lib/security/shared-link";
+import { DEFAULT_EXPORT_PREFERENCES } from "@/lib/conversation/preferences";
+import { openPrintPreview } from "@/lib/pdf/print-job";
 import { importOrigin } from "@/lib/security/import-origin";
 
 const serviceOrigin = importOrigin(process.env.NEXT_PUBLIC_SHARED_LINK_IMPORT_ORIGIN);
@@ -69,16 +71,23 @@ export function SharedLinkLab() {
     setProbeErrorCode(null);
     setCaptureFailure(null);
     setCaptureNotice("");
+    let preview: Window | null = null;
     try {
       const checkedLink = validateChatGPTShareLink(url);
       if (!checkedLink.ok) {
         setLinkResult(checkedLink);
         return;
       }
+      // Reserve a tab during the click. Slow imports can outlive user activation.
+      preview = window.open("about:blank", "_blank");
+      if (preview) {
+        preview.document.title = "Preparing PDF";
+        preview.document.body.textContent = "Importing the conversation and preparing your PDF…";
+      }
       const response = await fetch(serviceOrigin + "/api/shared-link/inspect", {
         credentials: "omit",
         redirect: "error",
-        signal: AbortSignal.timeout(25_000),
+        signal: AbortSignal.timeout(55_000),
         method: "POST",
         headers: { "Content-Type": "application/json" },
         cache: "no-store",
@@ -115,6 +124,14 @@ export function SharedLinkLab() {
             throw new ShareImportUiError("INVALID_CONVERSATION_RESPONSE", "The returned conversation did not pass runtime validation.");
           }
           record.conversation = checked.data;
+          if (preview && !preview.closed) {
+            try {
+              openPrintPreview(checked.data, DEFAULT_EXPORT_PREFERENCES, false, preview);
+              preview = null;
+            } catch {
+              record.message = "Conversation imported. Use the print controls below to open the preview.";
+            }
+          }
         }
       } else if (typeof record.code !== "string" || typeof record.message !== "string") {
         throw new ShareImportUiError("INVALID_API_RESPONSE", "The import service error response is missing its code or message.");
@@ -129,6 +146,7 @@ export function SharedLinkLab() {
         message: error instanceof Error ? error.message : "The import request could not be completed.",
       });
     } finally {
+      preview?.close();
       setBusy(false);
     }
   }

@@ -30,3 +30,13 @@ test("import service accepts only the configured cross-origin frontend", async t
     assert.equal(response.status, handler === OPTIONS ? 204 : 400);
   }
 });
+
+test("same-origin browser requests survive Next's local hostname normalization", async () => {
+  const response = await POST(new Request("http://localhost:3100/api/shared-link/inspect", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Origin: "http://127.0.0.1:3100", "Sec-Fetch-Site": "same-origin" },
+    body: JSON.stringify({ url: "https://chatgpt.com/share/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee" }),
+  }));
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.has("Access-Control-Allow-Origin"), false);
+});

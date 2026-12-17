@@ -51,7 +51,10 @@ export function OPTIONS(request: Request): Response {
 export async function POST(request: Request): Promise<Response> {
   const allowed = allowedOrigin(request);
   const origin = request.headers.get("Origin");
-  if (origin && origin !== new URL(request.url).origin && !allowed) {
+  // Next may reconstruct request.url using localhost when the browser
+  // accessed the same server through 127.0.0.1 or a reverse proxy.
+  const sameSite = request.headers.get("sec-fetch-site") === "same-origin";
+  if (origin && !sameSite && origin !== new URL(request.url).origin && !allowed) {
     return respond({ ok: false, code: "ORIGIN_DENIED", message: "Unknown frontend origin." }, 403);
   }
   const response = await inspect(request);
@@ -104,7 +107,11 @@ async function inspect(request: Request): Promise<Response> {
       });
     }
     try {
-      const imported = await retrieveSharedConversation(result.canonicalUrl);
+      const imported = await retrieveSharedConversation(result.canonicalUrl).catch(async error => {
+        if (!(error instanceof SharedImportError) || error.code !== "SHARE_PREVIEW_ONLY") throw error;
+        const { importBrowserShare } = await import("@/lib/extractors/share-browser");
+        return importBrowserShare(result.canonicalUrl);
+      });
       return respond({ ...result, ...imported, retrieval: "complete", conversionReady: true,
         message: "Conversation imported. Review the messages and save your PDF below." });
     } catch (error) {

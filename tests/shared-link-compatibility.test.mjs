@@ -388,3 +388,19 @@ test("a public preview with only a self-link is distinct from an expired share",
   const preview = `<title>Check out this chat</title><body><a href="${url}">Check out this chat</a></body>`;
   assert.throws(() => extractSharedConversation(preview, url), { code: "SHARE_PREVIEW_ONLY" });
 });
+
+test("protocol 2 shares preserve direct role and Markdown content records in order", () => {
+  const html = mobileHtml({
+    conversationSourceProtocol: 2, kind: "conversation",
+    conversation: { title: "Test", messages: [
+      { id: "u1", role: "user", content: "Explain" },
+      { id: "a1", role: "assistant", content: "## Example\n\n```cpp\nint x = 42;\n```" },
+      { id: "u2", role: "user", content: "Explain" },
+      { id: "a2", role: "assistant", content: "Last reply" },
+    ] },
+  });
+  const { conversation } = extractSharedConversation(html, url);
+  assert.deepEqual(conversation.messages.map(m => m.role), ["user", "assistant", "user", "assistant"]);
+  assert.equal(conversation.stats.codeBlocks, 1);
+  assert.equal(conversation.messages[3].plainText, "Last reply");
+});

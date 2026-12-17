@@ -15,6 +15,7 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  serverExternalPackages: ["playwright-core"],
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },

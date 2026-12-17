@@ -501,9 +501,20 @@ function importMobilePayload(source: string, sourceUrl: string): ImportedConvers
     );
   }
 
+  // Current public shares carry Markdown directly on each role record.
+  // Only normalize protocol 2 here. Preserve the older export-like format.
+  const messages = conversation.messages.map(entry => {
+    const message = asObject(entry);
+    if (!message || typeof message.content !== "string"
+      || (message.role !== "user" && message.role !== "assistant")) return entry;
+    return {
+      id: message.id, author: { role: message.role },
+      content: { content_type: "text", parts: [message.content] },
+    };
+  });
   const imported = importConversationData({
     ...conversation,
-    linear_conversation: conversation.messages,
+    linear_conversation: messages,
   });
   return withSource(imported, sourceUrl);
 }
