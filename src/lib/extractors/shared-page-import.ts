@@ -453,7 +453,12 @@ function applyCaptureDiagnostics(
   return imported;
 }
 
-function importMobilePayload(source: string, sourceUrl: string): ImportedConversation {
+// The document can contain megabytes of unrelated UI markup. Limit the
+// extracted transcript separately and never slice a conversation to fit.
+export function importMobilePayload(source: string, sourceUrl: string): ImportedConversation {
+  if (new TextEncoder().encode(source).length > 24_000_000) {
+    throw new SharedImportError("SHARE_TOO_LARGE", "The embedded transcript exceeds 24 MB.", 413);
+  }
   let payload: unknown;
   try {
     payload = JSON.parse(source);

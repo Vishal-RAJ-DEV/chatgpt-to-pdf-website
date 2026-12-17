@@ -108,7 +108,7 @@ async function inspect(request: Request): Promise<Response> {
     }
     try {
       const imported = await retrieveSharedConversation(result.canonicalUrl).catch(async error => {
-        if (!(error instanceof SharedImportError) || error.code !== "SHARE_PREVIEW_ONLY") throw error;
+        if (!(error instanceof SharedImportError) || !["SHARE_PREVIEW_ONLY", "UPSTREAM_TIMEOUT", "UPSTREAM_UNAVAILABLE", "SHARE_TOO_LARGE"].includes(error.code)) throw error;
         const { importBrowserShare } = await import("@/lib/extractors/share-browser");
         return importBrowserShare(result.canonicalUrl);
       });

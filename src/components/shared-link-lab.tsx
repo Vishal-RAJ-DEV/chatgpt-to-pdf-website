@@ -87,7 +87,7 @@ export function SharedLinkLab() {
       const response = await fetch(serviceOrigin + "/api/shared-link/inspect", {
         credentials: "omit",
         redirect: "error",
-        signal: AbortSignal.timeout(55_000),
+        signal: AbortSignal.timeout(75_000),
         method: "POST",
         headers: { "Content-Type": "application/json" },
         cache: "no-store",
