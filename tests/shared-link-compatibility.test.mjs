@@ -433,3 +433,16 @@ test("public rich source restores the heading and referenced code without execut
   assert.equal(code.code, "a < b");
   assert.doesNotMatch(conversation.messages[0].plainText, /Log in/);
 });
+
+test("rich cards use theme borders and extension-compatible computed colors", () => {
+  const dil = { renderer: "dil-v2",
+    code: 'DIL.render(__dil.jsx("box",{border:true},__dil.jsx("text",{color:"secondary"},"Output")))' };
+  const {conversation} = extractSharedConversation(mobileHtml({
+    kind: "conversation", conversationSourceProtocol: 2,
+    conversation: {messages: [{role: "assistant", content: "Output", source: {dil}}]},
+  }), url);
+  const card = conversation.messages[0].blocks[0];
+  assert.equal(card.card, true);
+  assert.equal(card.sourceBorder, undefined);
+  assert.equal(card.blocks[0].children[0].sourceColor, "rgb(115, 115, 115)");
+});

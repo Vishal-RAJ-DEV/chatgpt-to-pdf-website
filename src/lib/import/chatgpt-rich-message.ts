@@ -14,7 +14,14 @@ interface Data { data: Record<string,Ui> }
 const obj = (v: unknown): Obj => v !== null && typeof v === "object" && !Array.isArray(v) ? v as Obj : {};
 const str = (v: unknown): string => typeof v === "string" ? v : "";
 const escape = (v: unknown): string => String(v ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
-const colors: Record<string,string> = { secondary:"#737373", tertiary:"#888888", success:"#15803d", danger:"#b91c1c", warning:"#a16207", primary:"#171717", "surface-secondary":"#242424", "surface-tertiary":"#303030" };
+// Use the same computed color format as the extension's DOM capture.
+// Keep uncolored borders theme-aware instead of inventing a source color.
+const colors: Record<string, string> = {
+  secondary: "rgb(115, 115, 115)", tertiary: "rgb(136, 136, 136)",
+  success: "rgb(21, 128, 61)", danger: "rgb(185, 28, 28)", warning: "rgb(161, 98, 7)",
+  primary: "rgb(23, 23, 23)", "surface-secondary": "rgb(36, 36, 36)",
+  "surface-tertiary": "rgb(48, 48, 48)",
+};
 
 /** Read a narrowly defined data-shaped render tree from ChatGPT metadata.
  * Acorn parses syntax only. No functions, callbacks, scripts, or constructors
@@ -279,7 +286,7 @@ function staticHtml(tree: Ui, metadata: Obj, warnings: string[], originalSource:
         }
         const styles:string[]=[];
         if(name==="row")styles.push("display:flex");
-        if(p.border)styles.push("border:1px solid #777777");
+        if(p.border)styles.push("border-width:1px");
         const bg=colors[str(p.background)]||(safeCssColor(str(p.background))?str(p.background):undefined);
         if(bg)styles.push(`background-color:${bg}`);
         if(name!=="row"&&p.align==="center")styles.push("text-align:center");
@@ -287,7 +294,7 @@ function staticHtml(tree: Ui, metadata: Obj, warnings: string[], originalSource:
       }
       case "radio-group":return c.map(v=>render(v,str(p.value))).join("");
       case "radio":case "checkbox":return `<div role="${name}" aria-checked="${p.checked===true||(selected!==undefined&&p.value===selected)}">${inner()}</div>`;
-      case "button":return /^(copy|copied)$/i.test(inner().replace(/<[^>]+>/g,"").trim())?"":`<div style="border:1px solid #777777;text-align:center">${inner()}</div>`;
+      case "button":return /^(copy|copied)$/i.test(inner().replace(/<[^>]+>/g,"").trim())?"":`<div style="border-width:1px;text-align:center">${inner()}</div>`;
       case "AsyncImage": {
         const model=obj(metadata.model_dil_v2),results=obj(obj(obj(model.appData).opGenui).componentResults);
         const state=obj(obj(results[str(p.__resolutionId)]).state);
