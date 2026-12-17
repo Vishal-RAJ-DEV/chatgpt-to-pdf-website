@@ -356,3 +356,30 @@ test("complete labels are rejected when stable-pass or unique-message evidence i
   assert.equal(result.conversation.completeness.verifiedBeginning, false);
   assert.ok(result.warnings.some(warning => /partial/.test(warning)));
 });
+
+test("public Conversation list preserves repeated prompts, order and rich blocks", async () => {
+  const turns = Array.from({ length: 6 }, (_, i) => `
+    <li><h4>You said:</h4><p>Again</p></li>
+    <li><h4>ChatGPT said:</h4><p>Answer ${i}</p><pre><code class="language-cpp">int x = ${i};</code></pre>
+      <ol><li>detail</li></ol><button>Copy</button></li>`).join("");
+  const html = `<ol aria-label="Conversation">${turns}</ol>`;
+  const { conversation } = await retrieveSharedConversation(url, async () =>
+    new Response(html, { headers: { "Content-Type": "text/html" } }));
+  assert.equal(conversation.messages.length, 12);
+  assert.equal(conversation.stats.codeBlocks, 6);
+  assert.equal(conversation.possiblyPartial, true);
+  for (const [i, message] of conversation.messages.entries()) {
+    assert.equal(message.role, i % 2 ? "assistant" : "user");
+    assert.doesNotMatch(message.plainText, /said:|Copy/);
+    if (i % 2) assert.ok(message.plainText.includes("Answer " + Math.floor(i / 2)));
+    else assert.equal(message.plainText, "Again");
+  }
+});
+
+test("unrelated lists and quoted role headings cannot manufacture a transcript", () => {
+  for (const html of [
+    '<ol><li><h4>You said:</h4>example</li></ol>',
+    '<ol aria-label="Conversation"><li><div><h4>You said:</h4>quoted</div></li></ol>',
+    '<ol aria-label="Conversation"><li><h4>You said: something</h4>quoted</li></ol>',
+  ]) assert.throws(() => extractSharedConversation(html, url), { code: "NO_CONVERSATION" });
+});
