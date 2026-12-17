@@ -174,16 +174,50 @@ function staticTree(code: string, constants: Obj): Ui {
   throw Error("No declarative UI tree found.");
 }
 
+function imageFigure(image: Obj, state: Obj, props: Obj): string {
+  const candidates = [image.content_url, image.original_content_url, image.thumbnail_url]
+    .map(value => safeSourceUrl(str(value))).filter((url): url is string => Boolean(url));
+  const [url, ...alternates] = new Set(candidates);
+  const fallback = alternates.map((src, i) => ` data-alternate-${i}="${escape(src)}"`).join("");
+  if (!url) return `<p>[Image unavailable: ${escape(props.query || "illustration")}]</p>`;
+  const size = obj(image.content_size);
+  const pixels = (value: unknown) => {
+    const n = typeof value === "number" ? value : /^(\d+(?:\.\d+)?)px$/.exec(str(value))?.[1];
+    return Number(n) > 0 && Number(n) < 20_000 ? Number(n) : undefined;
+  };
+  const width = pixels(size.width), height = pixels(size.height);
+  const maxWidth = pixels(props.maxWidth) ?? pixels(state.frame_max_width);
+  const maxHeight = pixels(props.maxHeight) ?? pixels(state.max_height);
+  const scale = Math.min(1, width && maxWidth ? maxWidth / width : 1,
+    height && maxHeight ? maxHeight / height : 1);
+  const displayWidth = width ? Math.max(1, Math.round(width * scale)) : maxWidth;
+  const attribution = image.show_url === false ? null : safeSourceUrl(str(image.url));
+  const caption = attribution
+    ? `<figcaption><a href="${escape(attribution)}">${escape(new URL(attribution).hostname.replace(/^www\./, ""))}</a></figcaption>`
+    : "";
+  const dimensions = displayWidth ? ` width="${displayWidth}"` : "";
+  const alt = escape(image.title || props.query || "Conversation illustration");
+  return `<figure><img src="${escape(url)}"${fallback} alt="${alt}"${dimensions}>${caption}</figure>`;
+}
+
 function staticHtml(tree: Ui, metadata: Obj, warnings: string[], originalSource: string): string {
   let count=0;
   let widgetIndex=0;
+  const results = obj(obj(obj(obj(metadata.model_dil_v2).appData).opGenui).componentResults);
+  const componentState = (id: unknown) => obj(obj(results[str(id)]).state);
   const codeWidgets=(Array.isArray(metadata.genui_components)?metadata.genui_components:[])
     .map(obj).filter(c=>c.type==="code_block"&&Number.isInteger(c.start_index)&&Number.isInteger(c.end_index)&&Number(c.start_index)>=0&&Number(c.end_index)<=originalSource.length)
     .map(c=>originalSource.slice(Number(c.start_index),Number(c.end_index)));
   function svgMarkup(value:Ui):string {
     if(!value||typeof value!=="object"||Array.isArray(value)||"data"in value)return typeof value==="string"?escape(value):"";
-    if(!["svg","g","rect","path","line","circle","polyline","polygon","text","tspan","defs","marker"].includes(value.name))return "";
-    const attrs=Object.entries(value.props).filter(([key,v])=>/^(?:viewBox|width|height|x|y|x1|x2|y1|y2|cx|cy|r|rx|ry|d|points|fill|stroke|stroke-width|opacity|font-size|text-anchor|xmlns|id|markerWidth|markerHeight|refX|refY|orient|marker-end)$/.test(key)&&["string","number"].includes(typeof v)).map(([key,v])=>` ${key}="${escape(v)}"`).join("");
+    if (!/^(svg|g|rect|path|line|circle|ellipse|polyline|polygon|text|tspan|defs|marker|linearGradient|radialGradient|stop|clipPath|mask|pattern|symbol|use)$/.test(value.name)) return "";
+    // Convert JSX presentation props before passing through the SVG allowlist.
+    const attrs = Object.entries(value.props).flatMap(([key, v]) => {
+      if (!/^[a-zA-Z][a-zA-Z0-9-]*$/.test(key) || (typeof v !== "string" && typeof v !== "number")) return [];
+      const name = /^(stroke|fill|font|text|stop|dominant|letter)[A-Z]|^marker(Start|Mid|End)$|^clipPath$/.test(key)
+        ? key.replace(/[A-Z]/g, letter => "-" + letter.toLowerCase()) : key;
+      return [` ${name}="${escape(v)}"`];
+    }).join("");
     return `<${value.name}${attrs}>${value.children.map(svgMarkup).join("")}</${value.name}>`;
   }
   function render(value: Ui, selected?: string): string {
@@ -197,7 +231,7 @@ function staticHtml(tree: Ui, metadata: Obj, warnings: string[], originalSource:
     switch(name){
       case "fragment": return inner();
       case "text":case "caption": {
-        const color=colors[str(p.color)];
+        const color = colors[str(p.color)] ?? (safeCssColor(str(p.color)) ? str(p.color) : undefined);
         const name=p.inline===true?"span":"p";
         return `<${name}${color?` style="color:${color}"`:""}>${inner()}</${name}>`;
       }
@@ -245,10 +279,20 @@ function staticHtml(tree: Ui, metadata: Obj, warnings: string[], originalSource:
       case "strikethrough":return `<del>${inner()}</del>`;
       case "code":return `<code>${inner()}</code>`;
       case "code-block":return `<pre><code class="language-${escape(str(p.language).replace(/[^\w+-]/g,""))}">${inner()}</code></pre>`;
-      case "title":return `<h${p.size==="xl"?1:p.size==="lg"?2:3}>${inner()}</h${p.size==="xl"?1:p.size==="lg"?2:3}>`;
+      case "title": {
+        const level = p.size === "xl" ? 1 : p.size === "lg" ? 2 : 3;
+        const color = colors[str(p.color)];
+        return `<h${level}${color ? ` style="color:${color}"` : ""}>${inner()}</h${level}>`;
+      }
       case "divider":return "<hr>";
-      case "list":return p.marker==="number"?`<ol>${inner()}</ol>`:`<ul>${inner()}</ul>`;
-      case "list-item":return `<li>${inner()}</li>`;
+      case "list": {
+        const items = inner();
+        return !items ? "" : p.marker === "number" ? `<ol>${items}</ol>` : `<ul>${items}</ul>`;
+      }
+      case "list-item": {
+        const label = inner();
+        return label ? `<li>${label}</li>` : "";
+      }
       case "table":return `<table>${inner()}</table>`;
       case "table-row":return `<tr>${inner()}</tr>`;
       case "table-cell":return p.header?`<th>${inner()}</th>`:`<td>${inner()}</td>`;
@@ -257,6 +301,12 @@ function staticHtml(tree: Ui, metadata: Obj, warnings: string[], originalSource:
         const url=safeLinkHref(str(p.url)||str(p.href));
         const label=inner()||escape(p.title||p.url||p.href);
         return url?`<a href="${escape(url)}">${label}</a>`:label;
+      }
+      case "FileCite": {
+        // Public shares often mask the attachment. Never print private file IDs.
+        const file = componentState(p.__resolutionId);
+        const label = str(file.file_name);
+        return label ? `<small> ${escape(label)}</small>` : inner();
       }
       case "MemoryCite":return "";
       case "Cite": {
@@ -275,8 +325,18 @@ function staticHtml(tree: Ui, metadata: Obj, warnings: string[], originalSource:
         const arrow:Record<string,string>={"arrow-down":"↓","arrow-up":"↑","arrow-right":"→","arrow-left":"←","arrow-down-up":"↕","arrow-up-down":"↕","arrow-left-right":"↔"};
         return arrow[str(p.name)]?`<span>${arrow[str(p.name)]}</span>`:"";
       }
-      case "pressable":return inner();
+      case "pressable": {
+        const label = inner();
+        const references = metadata.publicReferences;
+        if (Array.isArray(references) && references.some(ref => obj(ref).type === "followup_a"
+          && escape(obj(ref).alt) === label.replace(/<[^>]+>/g, ""))) return "";
+        return label;
+      }
       case "box":case "row":case "column":case "col": {
+        // Omit the entire suggested-action footer, including its divider.
+        if (name === "col" && c.length === 3 && c[0] && typeof c[0] === "object" && "name" in c[0]
+          && c[0].name === "divider" && c[2] && typeof c[2] === "object" && "name" in c[2]
+          && c[2].name === "list" && render(c[2]) === "") return "";
         const content=inner();
         if(!content){
           if(/^\d+(?:\.\d+)?%$/.test(str(p.width))&&/^\d+(?:\.\d+)?px$/.test(str(p.height))&&Number(str(p.height).slice(0,-2))<=24){
@@ -296,19 +356,18 @@ function staticHtml(tree: Ui, metadata: Obj, warnings: string[], originalSource:
       case "radio":case "checkbox":return `<div role="${name}" aria-checked="${p.checked===true||(selected!==undefined&&p.value===selected)}">${inner()}</div>`;
       case "button":return /^(copy|copied)$/i.test(inner().replace(/<[^>]+>/g,"").trim())?"":`<div style="border-width:1px;text-align:center">${inner()}</div>`;
       case "AsyncImage": {
-        const model=obj(metadata.model_dil_v2),results=obj(obj(obj(model.appData).opGenui).componentResults);
-        const state=obj(obj(results[str(p.__resolutionId)]).state);
+        const state = componentState(p.__resolutionId);
         const images=Array.isArray(state.images)?state.images:[];
-        const image=obj(images[0]),url=safeSourceUrl(str(image.content_url)||str(image.thumbnail_url));
-        if(!url){warnings.push("An image-search component has no available public image URL.");return `<p>[Image unavailable: ${escape(p.query||"illustration")}]</p>`;}
-        const size=obj(image.content_size);
-        const dimension=(v:unknown)=>typeof v==="number"&&v>0&&v<20000?Math.round(v):undefined;
-        const width=dimension(size.width),height=dimension(size.height),maxHeight=dimension(p.maxHeight);
-        const scale=height&&maxHeight?Math.min(1,maxHeight/height):1;
-        const attribution=safeSourceUrl(str(image.url));
-        return `<figure><img src="${escape(url)}" alt="${escape(image.title||p.query||"Conversation illustration")}"${width?` width="${Math.round(width*scale)}"`:""}${height?` height="${Math.round(height*scale)}"`:""}>${attribution?`<figcaption><a href="${escape(attribution)}">${escape(new URL(attribution).hostname)}</a></figcaption>`:""}</figure>`;
+        if (!images.length) warnings.push("This illustration has no public image source.");
+        return images.map(item => imageFigure(obj(item), state, p)).join("") ||
+          `<p>[Image unavailable: ${escape(p.query || "illustration")}]</p>`;
       }
-      default:throw Error("Unsupported UI component: "+name);
+      default: {
+        // Unrecognized layout wrappers must not erase their children's media.
+        const content = inner();
+        if (content) return content;
+        throw Error("Unsupported UI component: " + name);
+      }
     }
   }
   return render(tree);
@@ -333,14 +392,39 @@ export function parseChatGPTRichMessage(source: string, metadataValue: unknown) 
     const blocks:ContentBlock[]=parseSemanticBlocks(children(main),diagnostics);
     if(!blocks.length&&source.trim())throw Error("No readable UI content was recovered.");
     return {blocks,plainText:semanticBlocksToPlainText(blocks),warnings};
-  }catch{
-    if(typeof model.fallbackMarkdown==="string"&&model.fallbackMarkdown.trim()&&model.fallbackMarkdown.length<=1_000_000){
-      const result=parseRichMarkdown(cleanFallback(model.fallbackMarkdown));
-      result.warnings.push("An unsupported interactive component was converted using its supplied text alternative.");
-      return result;
+  } catch {
+    const fallback = str(model.fallbackMarkdown);
+    const result = parseRichMarkdown(fallback.trim() && fallback.length <= 1_000_000
+      ? cleanFallback(fallback) : source);
+    result.warnings.push("An unsupported interactive component was converted to text.");
+    // Some text alternatives contain only captions. Recover the resolved
+    // illustrations as an appendix to this reply if their anchors were lost.
+    const existing = new Set<string>();
+    const collect = (blocks: ContentBlock[]) => {
+      for (const block of blocks) {
+        if (block.type === "image" && block.src) existing.add(block.src);
+        if ("blocks" in block) collect(block.blocks);
+        if ("items" in block) block.items.forEach(item => collect(item.blocks));
+      }
+    };
+    collect(result.blocks);
+    const results = obj(obj(obj(model.appData).opGenui).componentResults);
+    for (const entry of Object.values(results)) {
+      const state = obj(obj(entry).state);
+      if (!Array.isArray(state.images)) continue;
+      for (const image of state.images) {
+        const doc = parseHtmlTree(imageFigure(obj(image), state, {}));
+        const figure = descendants(doc, node => tag(node) === "figure")[0];
+        if (!figure) continue;
+        for (const block of parseSemanticBlocks([figure], {messages: result.warnings})) {
+          if (block.type === "image" && block.src && !existing.has(block.src)) {
+            existing.add(block.src);
+            result.blocks.push(block);
+          }
+        }
+      }
     }
-    const result=parseRichMarkdown(source);
-    result.warnings.push("Interactive rendering metadata was unsupported; original message text was preserved.");
+    result.plainText = semanticBlocksToPlainText(result.blocks);
     return result;
   }
 }

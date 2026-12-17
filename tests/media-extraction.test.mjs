@@ -109,7 +109,7 @@ test("SVG local fragment references retain safe gradients and use nodes", () => 
   const b=blocks('<svg width="320" height="140"><defs><linearGradient id="gradA"><stop offset="0%" stop-color="#fff"/><stop offset="100%" stop-color="#000"/></linearGradient></defs><rect width="320" height="140" fill="url(#gradA)"/><use href="#shape1"/></svg>')[0];
   const xml=decodeURIComponent(b.src.split(",")[1]);
   assert.match(xml,/fill="url\(#gradA\)"/);
-  assert.match(xml,/<lineargradient/);
+  assert.match(xml,/<linearGradient/);
   assert.match(xml,/href="#shape1"/);
 });
 
@@ -149,12 +149,15 @@ test("rejects non-PNG canvas snapshot data without claiming recovery", () => {
   assert.ok(doc.warnings.some((w)=>/explicit PNG data URL/.test(w)));
 });
 
-test("table cell image remains a labeled textual placeholder until the model supports blocks in cells", () => {
+test("table images retain their actual image data and position", () => {
   const doc=documentHtml('<table><tr><td>Value</td><td><img alt="Mini figure" src="https://example.org/plot.png" width="200" height="120"></td></tr></table>');
   const table=doc.conversation.messages[0].blocks[0];
   assert.equal(table.type,"table");
-  assert.match(table.rows[0].cells[1].children[0].text, /\[Image: Mini figure\]/);
-  assert.ok(doc.warnings.some((w)=>/inline-only context/.test(w)));
+  const image = table.rows[0].cells[1].children[0];
+  assert.equal(image.type,"image");
+  assert.equal(image.src,"https://example.org/plot.png");
+  assert.equal(doc.conversation.stats.images,1);
+  assert.equal(parseConversationData(doc.conversation).ok,true);
 });
 
 test("untrusted SVG serialization is bounded and script-free", () => {
@@ -173,4 +176,13 @@ test("KaTeX with SVG glyphs remains one formula, not a separate diagram", () => 
   assert.equal(content[0].children.filter((item)=>item.type==="math").length,1);
   assert.equal(doc.conversation.stats.images,0);
   assert.equal(doc.conversation.stats.mathNodes,1);
+});
+
+test("SVG source fences produce inert diagrams with working arrowheads", () => {
+  const [diagram] = blocks('<pre><code class="language-svg">&lt;svg viewBox="0 0 320 55"&gt;&lt;defs&gt;&lt;marker id="arrow" markerWidth="8" refX="3"&gt;&lt;path d="M0 0 L3 2"/&gt;&lt;/marker&gt;&lt;/defs&gt;&lt;path marker-end="url(#arrow)" d="M0 0 L50 50" onload="alert(1)"/&gt;&lt;/svg&gt;</code></pre>');
+  assert.equal(diagram.mediaKind,"svg");
+  const src = decodeURIComponent(diagram.src);
+  assert.match(src,/markerWidth="8" refX="3"/);
+  assert.match(src,/marker-end="url\(#arrow\)"/);
+  assert.doesNotMatch(src,/onload|alert/);
 });

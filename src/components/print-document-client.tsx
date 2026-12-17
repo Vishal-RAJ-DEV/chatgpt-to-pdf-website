@@ -5,25 +5,15 @@ import { renderConversation, safePdfTitle } from "@/lib/pdf/conversation-rendere
 import { buildPrintStyles } from "@/lib/pdf/print-styles";
 import { PRINT_DOCUMENT, PRINT_READY, preparePrintPayload } from "@/lib/pdf/print-job";
 import { renderMermaidDiagrams } from "@/lib/pdf/mermaid-renderer";
-import { markUnavailableImages } from "@/lib/pdf/image-renderer";
+import { waitForImages } from "@/lib/pdf/image-renderer";
 
 async function readyForPrinting(document: Document): Promise<number> {
-  const pending = Array.from(document.images).filter((img) => !img.complete);
-  const images = Promise.all(pending.map((img) => new Promise<void>((resolve) => {
-    img.addEventListener("load", () => resolve(), { once: true });
-    img.addEventListener("error", () => resolve(), { once: true });
-  })));
-  // Remote assets may fail or hang. Never block Save as PDF indefinitely.
-  const wait = (work: Promise<unknown>, maximum: number) => Promise.race([
-    work.then(() => undefined),
-    new Promise<void>((resolve) => window.setTimeout(resolve, maximum)),
-  ]);
-  await Promise.all([
-    wait(images, 12_000),
-    document.fonts ? wait(document.fonts.ready, 4000) : Promise.resolve(),
+  const [missing] = await Promise.all([
+    waitForImages(document),
+    document.fonts?.ready,
   ]);
   await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
-  return markUnavailableImages(document);
+  return missing;
 }
 
 export function PrintDocumentClient() {
@@ -42,7 +32,7 @@ export function PrintDocumentClient() {
       if (event.origin !== window.location.origin || event.source !== window.opener) return;
       if (loaded.current || !event.data || event.data.type !== PRINT_DOCUMENT) return;
       try {
-        const validated = preparePrintPayload(event.data.conversation, event.data.preferences, event.data.allowExternalImages === true);
+        const validated = preparePrintPayload(event.data.conversation, event.data.preferences);
         const style = document.createElement("style");
         style.dataset.chatpdfPrint = "true";
         style.textContent = buildPrintStyles(validated.preferences);

@@ -324,7 +324,7 @@ export function SharedLinkLab() {
                   </article>
                 ))}
               </div>
-              {linkResult.warnings?.map((warning, i) => <p key={i} className="mt-2 text-xs text-[#876f36]">{warning}</p>)}
+              {linkResult.warnings?.filter(warning => !warning.endsWith("embedded SVG must be sanitized before browser rendering.")).map((warning, i) => <p key={i} className="mt-2 text-xs text-[#876f36]">{warning}</p>)}
               <PdfExportControls key={linkResult.canonicalUrl} conversation={linkResult.conversation}/>
             </div>
           )}

@@ -2,7 +2,6 @@ import type { ConversationData } from "@/lib/conversation/conversation";
 import { type ExportPreferences } from "@/lib/conversation/preferences";
 import { filterConversationForExport, normalizeExportPreferences } from "@/lib/conversation/export-settings";
 import { parseConversationData } from "@/lib/conversation/validation";
-import { controlExternalImages } from "./external-media";
 
 export const PRINT_READY = "chatpdf:print-ready" as const;
 export const PRINT_DOCUMENT = "chatpdf:print-document" as const;
@@ -11,14 +10,13 @@ export type PrintPayload = {
   type: typeof PRINT_DOCUMENT;
   conversation: ConversationData;
   preferences: ExportPreferences;
-  allowExternalImages: boolean;
 };
 
 /**
  * Never ship arbitrary unvalidated conversation markup to a print view.
  * The opener and print view BOTH call this normalization boundary.
  */
-export function preparePrintPayload(conversation: unknown, preferences: unknown, allowExternalImages = false): PrintPayload {
+export function preparePrintPayload(conversation: unknown, preferences: unknown): PrintPayload {
   const checked = parseConversationData(conversation);
   if (!checked.ok) throw new Error(`Invalid conversation: ${checked.issues[0]?.message || "unknown error"}`);
   const normalized = normalizeExportPreferences(preferences).data;
@@ -26,16 +24,16 @@ export function preparePrintPayload(conversation: unknown, preferences: unknown,
   if (!filtered.messages.some((message) => message.blocks.length || message.plainText)) {
     throw new Error("No printable messages match the chosen filter.");
   }
-  return { type: PRINT_DOCUMENT, conversation: controlExternalImages(filtered, allowExternalImages === true), preferences: normalized, allowExternalImages: allowExternalImages === true };
+  return { type: PRINT_DOCUMENT, conversation: filtered, preferences: normalized };
 }
 
 /**
  * Open synchronously in a user click (so popup blockers permit it), with a
  * one-time same-origin postMessage handshake, not localStorage/cookies/network.
  */
-export function openPrintPreview(conversation: ConversationData, preferences: ExportPreferences, allowExternalImages = false): void {
+export function openPrintPreview(conversation: ConversationData, preferences: ExportPreferences): void {
   if (typeof window === "undefined") throw new Error("Browser print preview is unavailable on the server.");
-  const payload = preparePrintPayload(conversation, preferences, allowExternalImages);
+  const payload = preparePrintPayload(conversation, preferences);
   let popup: Window | null = null;
   const onMessage = (event: MessageEvent) => {
     if (event.origin !== window.location.origin || event.source !== popup) return;

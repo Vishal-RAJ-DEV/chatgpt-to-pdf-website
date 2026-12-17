@@ -56,7 +56,6 @@ export function PdfExportControls({ conversation, initialPreferences }: {
     initialPreferences ? normalizeExportPreferences(initialPreferences).data : readPreferences());
   const [storageError, setStorageError] = useState(false);
   const [error, setError] = useState("");
-  const [allowExternalImages, setAllowExternalImages] = useState(false);
   const onlineImages = useMemo(() => countExternalImages(conversation), [conversation]);
 
   function save(next: ExportPreferences) {
@@ -80,10 +79,10 @@ export function PdfExportControls({ conversation, initialPreferences }: {
     save(next);
   }
 
-  function open(includeImages=allowExternalImages) {
+  function open() {
     setError("");
     try {
-      openPrintPreview(conversation, preferences, includeImages);
+      openPrintPreview(conversation, preferences);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not open the print preview.");
     }
@@ -171,29 +170,12 @@ export function PdfExportControls({ conversation, initialPreferences }: {
           </label>
         ))}
       </div>
-      <label className="mt-4 flex items-start gap-2 rounded-lg border border-[#e0eadb] bg-[#f7faf7] p-3 text-xs leading-5 text-[#355941]">
-        <input type="checkbox" className="mt-0.5 accent-[#17603d]" checked={allowExternalImages}
-          onChange={(event) => setAllowExternalImages(event.target.checked)} />
-        <span><strong>Load external images</strong> (off by default). Remote pictures may contact third-party servers and reveal your IP address.
-        Leave unchecked to show labeled placeholders instead. Embedded PNGs/SVGs still print.</span>
-      </label>
-      {conversation.stats.images > 0 && (
-        <p className="mt-2 text-xs leading-5 text-[#617767]">
-          This conversation contains {conversation.stats.images} image(s). Enable external images to include available public pictures.
-          Images supplied only as internal ChatGPT file references stay labeled as unavailable; browser capture with embedded images is required for those.
+      {onlineImages > 0 && (
+        <p className="mt-3 text-xs leading-5 text-[#476651]">
+          Preview includes images and diagrams. Your browser contacts image hosts to load online illustrations.
         </p>
       )}
-      {onlineImages>0&&!allowExternalImages&&(
-        <div className="mt-4 rounded-lg border border-[#d8e3ca] bg-[#f6faef] p-3 text-xs leading-5 text-[#355941]">
-          <p>This chat contains {onlineImages} online illustration(s). Include them to preserve the diagrams shown in ChatGPT. This contacts their image hosts.</p>
-          <button type="button" onClick={()=>{setAllowExternalImages(true);open(true);}}
-            className="mt-2 w-full rounded-lg bg-[#174d36] px-4 py-3 text-sm font-semibold text-white">
-            Preview PDF with {onlineImages} online images
-          </button>
-          <p className="mt-2">The button below keeps images disabled and shows labeled placeholders.</p>
-        </div>
-      )}
-      <button onClick={()=>open()} type="button"
+      <button onClick={open} type="button"
         className="mt-4 w-full rounded-lg bg-[#174d36] px-5 py-3 text-sm font-semibold text-white hover:bg-[#136342]">
         Open print preview / Save as PDF
       </button>

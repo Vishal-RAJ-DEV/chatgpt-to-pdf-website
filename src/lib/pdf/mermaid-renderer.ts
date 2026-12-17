@@ -1,7 +1,6 @@
 import type { PdfTheme } from "@/lib/conversation/preferences";
 
 let diagramSequence = 0;
-const MAX_DIAGRAMS = 25;
 const MAX_SOURCE_LENGTH = 50_000;
 
 function hasExternalResource(value: string): boolean {
@@ -72,7 +71,9 @@ export async function renderMermaidDiagrams(root: HTMLElement, theme: PdfTheme):
     for (const [index, figure] of figures.entries()) {
       const source = figure.querySelector("pre code")?.textContent ?? "";
       // Imported configuration cannot enable HTML, callbacks, or external CSS.
-      if (index >= MAX_DIAGRAMS || !source.trim() || source.length > MAX_SOURCE_LENGTH
+      // Yield between batches so long decks stay responsive without dropping diagrams.
+      if (index && index % 10 === 0) await new Promise(resolve => setTimeout(resolve, 0));
+      if (!source.trim() || source.length > MAX_SOURCE_LENGTH
         || /%%\s*\{|^\s*---\s*\r?\n|\b(?:img|image)\s*[:=]|url\s*\(/i.test(source)) {
         fallback(figure);
         continue;

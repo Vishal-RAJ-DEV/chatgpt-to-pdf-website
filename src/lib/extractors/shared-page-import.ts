@@ -468,7 +468,11 @@ function publicMessage(message: JsonObject, content: string) {
     : markdown;
   return {
     id: message.id, author: { role: message.role },
-    content: { content_type: "text", parts: [text] },
+    content: { content_type: "text", parts: [
+      text,
+      ...(message.role === "user" && Array.isArray(message.maskedUploads)
+        ? message.maskedUploads.map(() => ({ content_type: "file" })) : []),
+    ] },
     ...(model?.renderer === "dil-v2" ? {
       metadata: { model_dil_v2: model, publicReferences: refs },
     } : {}),

@@ -446,3 +446,39 @@ test("rich cards use theme borders and extension-compatible computed colors", ()
   assert.equal(card.sourceBorder, undefined);
   assert.equal(card.blocks[0].children[0].sourceColor, "rgb(115, 115, 115)");
 });
+
+test("file citations preserve sibling images, SVG connectors and masked upload turns", () => {
+  const dil = {
+    renderer: "dil-v2",
+    code: `DIL.render(__dil.jsx(__dil.Fragment,null,
+      __dil.jsx(AsyncImage,{maxWidth:"88px",__resolutionId:"photo"}),
+      __dil.jsx("svg",{viewBox:"0 0 320 55",width:"100%"},
+        __dil.jsx("path",{d:"M160 0 L80 48",strokeWidth:1.5,stroke:"currentColor",fill:"none"})),
+      __dil.jsx(FileCite,{__resolutionId:"file"}),
+      __dil.jsx("text",null,"Final paragraph")))`,
+    appData: {opGenui: {componentResults: {
+      photo: {state: {images: [{
+        content_url:"https://example.org/full.png", original_content_url:"https://example.org/original.png",
+        thumbnail_url:"https://example.org/small.png", content_size: {width:2048,height:1448},
+      }]}},
+      file: {state: {file_name:"Lecture.pptx",file_id:"private-id"}},
+    }}},
+  };
+  const {conversation} = extractSharedConversation(mobileHtml({
+    kind:"conversation", conversationSourceProtocol:2,
+    conversation:{messages:[
+      {role:"user",content:"",maskedUploads:["file"]},
+      {role:"assistant",content:"Flattened text",source:{dil}},
+    ]},
+  }),url);
+  assert.equal(conversation.messageCount,2);
+  assert.equal(conversation.stats.images,2);
+  const reply=conversation.messages[1];
+  const [photo,diagram]=reply.blocks;
+  assert.equal(photo.width,88);
+  assert.deepEqual(photo.alternateSources,["https://example.org/original.png","https://example.org/small.png"]);
+  assert.match(decodeURIComponent(diagram.src),/stroke-width="1.5"/);
+  assert.match(reply.plainText,/Lecture.pptx/);
+  assert.match(reply.plainText,/Final paragraph/);
+  assert.doesNotMatch(JSON.stringify(conversation),/private-id|Flattened text/);
+});

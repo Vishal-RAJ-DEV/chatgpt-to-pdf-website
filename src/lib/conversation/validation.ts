@@ -115,6 +115,11 @@ function inline(ctx: Context, input: unknown, path: string, depth: number): Inli
   depthCheck(depth, path);
   const value = record(input, path);
   switch (value.type) {
+    case "image": {
+      const image = block(ctx, input, path, depth);
+      if (image.type !== "image") invalid(path, "Expected an image.");
+      return image;
+    }
     case "text": {
       const result: Extract<InlineNode, { type: "text" }> = { type: "text", text: text(ctx, value.text, `${path}.text`, 2_000_000) };
       for (const key of ["bold", "italic", "strikethrough"] as const) {
@@ -267,6 +272,15 @@ function block(ctx: Context, input: unknown, path: string, depth: number): Conte
         mediaKind: choice(v.mediaKind, `${path}.mediaKind`, ["image", "svg", "canvas"] as const),
       };
       if (src !== undefined) b.src = src;
+      if (v.alternateSources !== undefined) {
+        const alternatives = v.alternateSources;
+        if (!Array.isArray(alternatives) || alternatives.length > 2) invalid(path, "Invalid alternate images.");
+        b.alternateSources = alternatives.map(value => {
+          const href = safeSourceUrl(text(ctx, value, path + ".alternateSources", 4096));
+          if (!href) invalid(path, "Invalid alternate image URL.");
+          return href;
+        });
+      }
       if (v.alt !== undefined) b.alt = text(ctx, v.alt, `${path}.alt`, 10_000);
       if (v.caption !== undefined) b.caption = text(ctx, v.caption, `${path}.caption`, 10_000);
       if (v.captionHref !== undefined) {

@@ -63,7 +63,7 @@ export interface MathNode {
   sourceLength?: number;
 }
 
-export type InlineNode = TextNode | LinkNode | InlineCodeNode | LineBreakNode | MathNode;
+export type InlineNode = TextNode | LinkNode | InlineCodeNode | LineBreakNode | MathNode | ImageBlock;
 
 export interface ParagraphBlock {
   type: "paragraph";
@@ -145,6 +145,7 @@ export interface CodeBlock {
 export type ImageSourceType = "data" | "blob" | "remote" | "unknown";
 
 export interface ImageBlock {
+  alternateSources?: string[];
   type: "image";
   src?: string;
   alt?: string;

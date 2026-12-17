@@ -1,4 +1,5 @@
 import type { InlineNode } from "@/lib/conversation/content";
+import { renderImage } from "./image-renderer";
 import { renderMath } from "./math-renderer";
 import { el } from "./dom";
 import { isSourceColor, readableSourceColor } from "./source-colors";
@@ -23,10 +24,11 @@ function renderText(document: Document, node: Extract<InlineNode, { type: "text"
   return current;
 }
 
-export function renderInlineNodes(document: Document, nodes: InlineNode[]): DocumentFragment {
+export function renderInlineNodes(document: Document, nodes: InlineNode[], theme: "light" | "dark" = "light"): DocumentFragment {
   const fragment = document.createDocumentFragment();
   for (const node of nodes) {
     switch (node.type) {
+      case "image": fragment.appendChild(renderImage(document, node, theme)); break;
       case "text": fragment.appendChild(renderText(document, node)); break;
       case "line-break": fragment.appendChild(document.createElement("br")); break;
       case "inline-code": {
@@ -39,7 +41,7 @@ export function renderInlineNodes(document: Document, nodes: InlineNode[]): Docu
         const anchor = el(document, "a");
         anchor.href = node.href;
         anchor.rel = "noreferrer noopener";
-        anchor.appendChild(renderInlineNodes(document, node.children));
+        anchor.appendChild(renderInlineNodes(document, node.children, theme));
         fragment.appendChild(anchor);
         break;
       }
