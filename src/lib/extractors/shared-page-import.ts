@@ -557,6 +557,14 @@ export function extractSharedConversation(html: string, sourceUrl: string): Impo
     return applyCaptureDiagnostics(imported, readCaptureDiagnostics(doc));
   }
 
+  // Some public responses have only Open Graph metadata and a self-link.
+  // The browser may still show the complete conversation at the same URL.
+  if (!scripts.length && descendants(doc, node =>
+    tag(node) === "a" && attr(node, "href") === sourceUrl
+      && textOf(node).trim() === "Check out this chat").length) {
+    throw new SharedImportError("SHARE_PREVIEW_ONLY", "The server received a link preview without any messages.");
+  }
+
   throw new SharedImportError(
     "NO_CONVERSATION",
     "ChatGPT did not return readable conversation data. The share may be expired, restricted, or use an unsupported format. Open it in ChatGPT and use the browser capture or file import options below.",

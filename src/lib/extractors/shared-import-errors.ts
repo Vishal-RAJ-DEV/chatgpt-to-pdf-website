@@ -90,6 +90,13 @@ const PRESENTATIONS: Record<string, SharedImportFailurePresentation> = {
     nextStep: "Use a ChatGPT data export or browser capture. Preserve a sanitized failing fixture before changing the normalizer.",
     canRetry: false,
   },
+  SHARE_PREVIEW_ONLY: {
+    kind: "unsupported",
+    title: "Open the conversation to finish importing",
+    explanation: "ChatGPT sometimes displays the messages only when you open the share in your browser.",
+    nextStep: "Open the link below and use Capture ChatGPT or the extension, then return here to import.",
+    canRetry: false,
+  },
   NO_CONVERSATION: {
     kind: "malformed",
     title: "No readable conversation was found",

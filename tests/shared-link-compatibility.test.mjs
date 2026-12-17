@@ -383,3 +383,8 @@ test("unrelated lists and quoted role headings cannot manufacture a transcript",
     '<ol aria-label="Conversation"><li><h4>You said: something</h4>quoted</li></ol>',
   ]) assert.throws(() => extractSharedConversation(html, url), { code: "NO_CONVERSATION" });
 });
+
+test("a public preview with only a self-link is distinct from an expired share", () => {
+  const preview = `<title>Check out this chat</title><body><a href="${url}">Check out this chat</a></body>`;
+  assert.throws(() => extractSharedConversation(preview, url), { code: "SHARE_PREVIEW_ONLY" });
+});

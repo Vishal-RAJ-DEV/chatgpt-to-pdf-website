@@ -3,9 +3,9 @@ export const siteConfig = {
   description:
     "A thoughtful home for exporting ChatGPT conversations as beautifully structured PDFs.",
   websiteRepository:
-    "https://github.com/Akash1xe/GPT_TO_PDF",
+    "https://github.com/Vishal-RAJ-DEV/chatgpt-to-pdf-website",
   extensionRepository:
-    "https://github.com/Akash1xe/newGptTopdf",
+    "https://github.com/Vishal-RAJ-DEV/FINAL-chatgpt-to-pdf-version",
   currentChunk: 12,
   totalChunks: 12,
 } as const;
