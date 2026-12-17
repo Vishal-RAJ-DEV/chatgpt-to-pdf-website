@@ -17,7 +17,7 @@ async function preview(page,source,theme="light"){
  await page.route("**/api/shared-link/inspect",route=>route.fulfill({json:{ok:true,canonicalUrl:"https://chatgpt.com/share/6ae00e67-ccd0-83ee-9e89-4dc44c105407",conversionReady:true,retrieval:"complete",conversation,warnings:[],message:"Ready"}}));
  await page.goto("/#inspector");
  await page.locator("#shared-link").fill("https://chatgpt.com/share/6ae00e67-ccd0-83ee-9e89-4dc44c105407");
- await page.getByRole("button",{name:"Convert shared link to PDF"}).click();
+ await page.getByRole("button",{name:"Import conversation"}).click();
  await page.getByLabel("Page theme").selectOption(theme);
  const pending=page.waitForEvent("popup");
  await page.getByRole("button",{name:"Open print preview / Save as PDF"}).click();

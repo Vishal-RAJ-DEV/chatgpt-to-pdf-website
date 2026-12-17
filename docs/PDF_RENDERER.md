@@ -37,6 +37,6 @@ The original extension repo is never written.
 
 `tests/browser/print.spec.mjs` now exercises the real print route in Chromium using Playwright. It generates printable PDFs and extracts their text/page geometry with PDF.js, rather than asserting HTML structure alone. Both A4 and Letter paper formats, 120-turn page flow, rich math/code/tables/SVG/raster, dark theme, long pagination and missing-image fallbacks are covered. On CI, PDFs, screenshots, traces and reports are retained for inspection under the `pdf-quality-regression` artifact. See `docs/PDF_QUALITY.md`.
 
-## Release candidate privacy default
+## Image loading in print preview
 
-Remote HTTP(S) and browser-session `blob:` images are represented by visible labeled placeholders by default, avoiding third-party requests on print. PDF settings include an explicit opt-in **Load external images**; enabling this allows the user's browser to contact external hosts. Self-contained PNG/JPEG/WebP data and sanitized inline SVGs continue to render without external requests. A second normalization step in the print page enforces that policy. This improves privacy but means some images only appear when consent is granted.
+Opening the preview automatically requests validated online images from their hosts. The preview button includes a notice when online images are present. Embedded PNG, JPEG, WebP and sanitized SVG images render locally. Both the opener and print page validate the payload. Unavailable images receive labeled placeholders.

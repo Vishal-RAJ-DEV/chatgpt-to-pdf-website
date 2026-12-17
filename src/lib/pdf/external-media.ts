@@ -1,39 +1,24 @@
-import type { ContentBlock } from "@/lib/conversation/content";
+import type { ContentBlock, InlineNode } from "@/lib/conversation/content";
 import type { ConversationData } from "@/lib/conversation/conversation";
 
 export function countExternalImages(conversation: ConversationData): number {
-  const count=(block:ContentBlock):number=>{
-    if(block.type==="image")return /^(?:https?:|blob:)/i.test(block.src??"")?1:0;
-    if(block.type==="layout"||block.type==="blockquote")return block.blocks.reduce((sum,b)=>sum+count(b),0);
-    if(block.type==="ordered-list"||block.type==="unordered-list")return block.items.reduce((sum,item)=>sum+item.blocks.reduce((n,b)=>n+count(b),0),0);
-    return 0;
-  };
-  return conversation.messages.reduce((sum,m)=>sum+m.blocks.reduce((n,b)=>n+count(b),0),0);
-}
-
-/** URL-backed image elements may contact third-party servers from the print tab.
- * Suppress them by default. Self-contained data images and inline SVG remain.
- */
-export function controlExternalImages(conversation: ConversationData, allowExternal: boolean): ConversationData {
-  if (allowExternal) return conversation;
-  const mapBlock = (block: ContentBlock): ContentBlock => {
-    if (block.type === "image") {
-      const external = block.sourceType === "remote" || block.sourceType === "blob"
-        || Boolean(block.src && /^(?:https?:|blob:)/i.test(block.src));
-      return external ? {
-        ...block, src: undefined, sourceType: "unknown",
-        alt: (block.alt || "Remote image").slice(0, 9950) + " (external image not loaded)",
-      } : block;
+  function count(node: ContentBlock | InlineNode): number {
+    switch (node.type) {
+      case "image": return /^https?:/i.test(node.src ?? "") ? 1 : 0;
+      case "layout":
+      case "blockquote": return total(node.blocks);
+      case "ordered-list":
+      case "unordered-list": return node.items.reduce((sum, item) => sum + total(item.blocks), 0);
+      case "heading":
+      case "paragraph":
+      case "link": return total(node.children);
+      case "table": return node.rows.reduce((sum, row) =>
+        sum + row.cells.reduce((n, cell) => n + total(cell.children), 0), 0);
+      default: return 0;
     }
-    if (block.type === "layout" || block.type === "blockquote") {
-      return { ...block, blocks: block.blocks.map(mapBlock) };
-    }
-    if (block.type === "ordered-list" || block.type === "unordered-list") {
-      return { ...block, items: block.items.map((item) => ({ ...item, blocks: item.blocks.map(mapBlock) })) };
-    }
-    return block;
-  };
-  return { ...conversation, messages: conversation.messages.map((message) => ({
-    ...message, blocks: message.blocks.map(mapBlock),
-  })) };
+  }
+  function total(nodes: (ContentBlock | InlineNode)[]) {
+    return nodes.reduce((sum, item) => sum + count(item), 0);
+  }
+  return conversation.messages.reduce((sum, message) => sum + total(message.blocks), 0);
 }

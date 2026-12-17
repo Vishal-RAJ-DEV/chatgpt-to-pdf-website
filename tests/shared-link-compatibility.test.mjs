@@ -356,3 +356,129 @@ test("complete labels are rejected when stable-pass or unique-message evidence i
   assert.equal(result.conversation.completeness.verifiedBeginning, false);
   assert.ok(result.warnings.some(warning => /partial/.test(warning)));
 });
+
+test("public Conversation list preserves repeated prompts, order and rich blocks", async () => {
+  const turns = Array.from({ length: 6 }, (_, i) => `
+    <li><h4 aria-label="You said:"></h4><div data-user-message-bubble><p>Again</p></div></li>
+    <li><h4 aria-label="ChatGPT said:"></h4><p>Answer ${i}</p><pre><code class="language-cpp">int x = ${i};</code></pre>
+      <ol><li>detail</li></ol><button>Copy</button></li>`).join("");
+  const html = `<ol aria-label="Conversation">${turns}</ol>`;
+  const { conversation } = await retrieveSharedConversation(url, async () =>
+    new Response(html, { headers: { "Content-Type": "text/html" } }));
+  assert.equal(conversation.messages.length, 12);
+  assert.equal(conversation.stats.codeBlocks, 6);
+  assert.equal(conversation.possiblyPartial, true);
+  for (const [i, message] of conversation.messages.entries()) {
+    assert.equal(message.role, i % 2 ? "assistant" : "user");
+    assert.doesNotMatch(message.plainText, /said:|Copy/);
+    if (i % 2) assert.ok(message.plainText.includes("Answer " + Math.floor(i / 2)));
+    else assert.equal(message.plainText, "Again");
+  }
+});
+
+test("unrelated lists and quoted role headings cannot manufacture a transcript", () => {
+  for (const html of [
+    '<ol><li><h4>You said:</h4>example</li></ol>',
+    '<ol aria-label="Conversation"><li><div><h4>You said:</h4>quoted</div></li></ol>',
+    '<ol aria-label="Conversation"><li><h4>You said: something</h4>quoted</li></ol>',
+  ]) assert.throws(() => extractSharedConversation(html, url), { code: "NO_CONVERSATION" });
+});
+
+test("a public preview with only a self-link is distinct from an expired share", () => {
+  const preview = `<title>Check out this chat</title><body><a href="${url}">Check out this chat</a></body>`;
+  assert.throws(() => extractSharedConversation(preview, url), { code: "SHARE_PREVIEW_ONLY" });
+});
+
+test("protocol 2 shares preserve direct role and Markdown content records in order", () => {
+  const html = mobileHtml({
+    conversationSourceProtocol: 2, kind: "conversation",
+    conversation: { title: "Test", messages: [
+      { id: "u1", role: "user", content: "Explain" },
+      { id: "a1", role: "assistant", content: "## Example\n\n```cpp\nint x = 42;\n```" },
+      { id: "u2", role: "user", content: "Explain" },
+      { id: "a2", role: "assistant", content: "Last reply" },
+    ] },
+  });
+  const { conversation } = extractSharedConversation(html, url);
+  assert.deepEqual(conversation.messages.map(m => m.role), ["user", "assistant", "user", "assistant"]);
+  assert.equal(conversation.stats.codeBlocks, 1);
+  assert.equal(conversation.messages[3].plainText, "Last reply");
+});
+
+test("public writing blocks use the authored text once without app metadata", () => {
+  const original = ':::writing{title="Notes"}\n**Keep me**\n:::';
+  const {conversation} = extractSharedConversation(mobileHtml({
+    kind: "conversation", conversationSourceProtocol: 2,
+    conversation: {messages: [
+      {role: "user", content: "Original", source: {markdown: "Wrong"}},
+      {role: "assistant", content: 'Keep me {"showLoginRequiredCard":false}',
+        source: {markdown: original, references: [{type: "writing"}]}},
+    ]},
+  }), url);
+  assert.deepEqual(conversation.messages.map(m => m.plainText), ["Original", "Keep me"]);
+  assert.equal(conversation.messages[1].blocks[0].children[0].bold, true);
+});
+
+test("public rich source restores the heading and referenced code without executing scripts", () => {
+  const dil = {renderer: "dil-v2", constants: {0: "Heading"},
+    code: 'DIL.render(__dil.jsx(__dil.Fragment,null,__dil.jsx("title",{size:"xl"},__dilConstants["0"]),__dil.jsx("__chatgptClientDefinedWidget",{invocationId:"w"})))',
+    clientDefinedWidgets: {w: {refIndex: 0}}};
+  const {conversation} = extractSharedConversation(mobileHtml({
+    kind: "conversation", conversationSourceProtocol: 2,
+    conversation: {messages: [{role: "assistant", content: "Log in to view this content.# Heading",
+      source: {dil, references: [{data: {category: "code_block", data: {language: "cpp", content: "a < b"}}}]}}]},
+  }), url);
+  const [heading, code] = conversation.messages[0].blocks;
+  assert.equal(heading.type, "heading");
+  assert.equal(code.code, "a < b");
+  assert.doesNotMatch(conversation.messages[0].plainText, /Log in/);
+});
+
+test("rich cards use theme borders and extension-compatible computed colors", () => {
+  const dil = { renderer: "dil-v2",
+    code: 'DIL.render(__dil.jsx("box",{border:true},__dil.jsx("text",{color:"secondary"},"Output")))' };
+  const {conversation} = extractSharedConversation(mobileHtml({
+    kind: "conversation", conversationSourceProtocol: 2,
+    conversation: {messages: [{role: "assistant", content: "Output", source: {dil}}]},
+  }), url);
+  const card = conversation.messages[0].blocks[0];
+  assert.equal(card.card, true);
+  assert.equal(card.sourceBorder, undefined);
+  assert.equal(card.blocks[0].children[0].sourceColor, "rgb(115, 115, 115)");
+});
+
+test("file citations preserve sibling images, SVG connectors and masked upload turns", () => {
+  const dil = {
+    renderer: "dil-v2",
+    code: `DIL.render(__dil.jsx(__dil.Fragment,null,
+      __dil.jsx(AsyncImage,{maxWidth:"88px",__resolutionId:"photo"}),
+      __dil.jsx("svg",{viewBox:"0 0 320 55",width:"100%"},
+        __dil.jsx("path",{d:"M160 0 L80 48",strokeWidth:1.5,stroke:"currentColor",fill:"none"})),
+      __dil.jsx(FileCite,{__resolutionId:"file"}),
+      __dil.jsx("text",null,"Final paragraph")))`,
+    appData: {opGenui: {componentResults: {
+      photo: {state: {images: [{
+        content_url:"https://example.org/full.png", original_content_url:"https://example.org/original.png",
+        thumbnail_url:"https://example.org/small.png", content_size: {width:2048,height:1448},
+      }]}},
+      file: {state: {file_name:"Lecture.pptx",file_id:"private-id"}},
+    }}},
+  };
+  const {conversation} = extractSharedConversation(mobileHtml({
+    kind:"conversation", conversationSourceProtocol:2,
+    conversation:{messages:[
+      {role:"user",content:"",maskedUploads:["file"]},
+      {role:"assistant",content:"Flattened text",source:{dil}},
+    ]},
+  }),url);
+  assert.equal(conversation.messageCount,2);
+  assert.equal(conversation.stats.images,2);
+  const reply=conversation.messages[1];
+  const [photo,diagram]=reply.blocks;
+  assert.equal(photo.width,88);
+  assert.deepEqual(photo.alternateSources,["https://example.org/original.png","https://example.org/small.png"]);
+  assert.match(decodeURIComponent(diagram.src),/stroke-width="1.5"/);
+  assert.match(reply.plainText,/Lecture.pptx/);
+  assert.match(reply.plainText,/Final paragraph/);
+  assert.doesNotMatch(JSON.stringify(conversation),/private-id|Flattened text/);
+});

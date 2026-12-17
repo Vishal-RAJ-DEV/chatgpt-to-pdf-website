@@ -2,6 +2,8 @@ import { validateChatGPTShareLink } from "@/lib/security/shared-link";
 import { retrieveSharedConversation, SharedImportError } from "@/lib/extractors/shared-link-import";
 import { getSharedLinkServerRetrievalMode } from "@/lib/extractors/shared-link-policy";
 
+import { importOrigin } from "@/lib/security/import-origin";
+
 const MAX_BODY_BYTES = 4096;
 
 async function readSmallBody(request: Request): Promise<string | null> {
@@ -26,8 +28,42 @@ function respond(data: unknown, status = 200): Response {
   return Response.json(data, { status, headers: { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } });
 }
 
+// A second deployment can serve the public importer directly. The
+// frontend never forwards traffic through a Vercel function.
+function allowedOrigin(request: Request) {
+  const origin = request.headers.get("Origin");
+  const allowed = importOrigin(process.env.SHARED_LINK_FRONTEND_ORIGIN);
+  return allowed && allowed === origin ? allowed : null;
+}
+
+export function OPTIONS(request: Request): Response {
+  const origin = allowedOrigin(request);
+  if (!origin) return new Response(null, { status: 403 });
+  return new Response(null, { status: 204, headers: {
+    "Access-Control-Allow-Origin": origin,
+    "Access-Control-Allow-Methods": "POST",
+    "Access-Control-Allow-Headers": "Content-Type",
+    "Vary": "Origin",
+  } });
+}
+
 /** Validation remains available; retrieval is explicitly requested by the UI. */
 export async function POST(request: Request): Promise<Response> {
+  const allowed = allowedOrigin(request);
+  const origin = request.headers.get("Origin");
+  // Next may reconstruct request.url using localhost when the browser
+  // accessed the same server through 127.0.0.1 or a reverse proxy.
+  const sameSite = request.headers.get("sec-fetch-site") === "same-origin";
+  if (origin && !sameSite && origin !== new URL(request.url).origin && !allowed) {
+    return respond({ ok: false, code: "ORIGIN_DENIED", message: "Unknown frontend origin." }, 403);
+  }
+  const response = await inspect(request);
+  if (allowed) response.headers.set("Access-Control-Allow-Origin", allowed);
+  response.headers.set("Vary", "Origin");
+  return response;
+}
+
+async function inspect(request: Request): Promise<Response> {
   const contentType = request.headers.get("content-type")?.toLowerCase() ?? "";
   if (!contentType.startsWith("application/json")) {
     return respond({ ok: false, code: "INVALID_CONTENT_TYPE", message: "Expected application/json." }, 415);
@@ -71,7 +107,16 @@ export async function POST(request: Request): Promise<Response> {
       });
     }
     try {
-      const imported = await retrieveSharedConversation(result.canonicalUrl);
+      const fetchShare = () => retrieveSharedConversation(result.canonicalUrl);
+      const imported = await fetchShare().catch(async error => {
+        if (!(error instanceof SharedImportError) || error.code !== "UPSTREAM_UNAVAILABLE") throw error;
+        await new Promise(resolve => setTimeout(resolve, 1200));
+        return fetchShare();
+      }).catch(async error => {
+        if (!(error instanceof SharedImportError) || !["SHARE_PREVIEW_ONLY", "UPSTREAM_TIMEOUT", "SHARE_TOO_LARGE"].includes(error.code)) throw error;
+        const { importBrowserShare } = await import("@/lib/extractors/share-browser");
+        return importBrowserShare(result.canonicalUrl);
+      });
       return respond({ ...result, ...imported, retrieval: "complete", conversionReady: true,
         message: "Conversation imported. Review the messages and save your PDF below." });
     } catch (error) {

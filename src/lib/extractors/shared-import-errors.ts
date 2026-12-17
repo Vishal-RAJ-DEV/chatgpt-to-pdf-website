@@ -65,7 +65,7 @@ const PRESENTATIONS: Record<string, SharedImportFailurePresentation> = {
   SHARE_TOO_LARGE: {
     kind: "oversized",
     title: "The captured page exceeds the safe size limit",
-    explanation: "The HTML is larger than the importer's 8 MB limit. The importer stopped instead of processing an unbounded document.",
+    explanation: "HTML snapshots are limited to 8 MB. The browser importer can read embedded conversation data up to 24 MB. Oversized imports stop without cutting off messages.",
     nextStep: "Use the browser capture bookmarklet or import a ChatGPT data export. Do not split or truncate the HTML manually.",
     canRetry: false,
   },
@@ -88,6 +88,13 @@ const PRESENTATIONS: Record<string, SharedImportFailurePresentation> = {
     title: "The transcript could not be normalized",
     explanation: "The source data was recognized, but its messages did not pass the website's conversation-model validation.",
     nextStep: "Use a ChatGPT data export or browser capture. Preserve a sanitized failing fixture before changing the normalizer.",
+    canRetry: false,
+  },
+  SHARE_PREVIEW_ONLY: {
+    kind: "unsupported",
+    title: "Open the conversation to finish importing",
+    explanation: "ChatGPT sometimes displays the messages only when you open the share in your browser.",
+    nextStep: "Open the link below and use Capture ChatGPT or the extension, then return here to import.",
     canRetry: false,
   },
   NO_CONVERSATION: {

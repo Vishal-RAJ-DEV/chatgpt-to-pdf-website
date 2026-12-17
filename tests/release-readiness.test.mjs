@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { importPastedContent } from "../src/lib/import/pasted-content.ts";
 import { preparePrintPayload } from "../src/lib/pdf/print-job.ts";
-import { controlExternalImages } from "../src/lib/pdf/external-media.ts";
+import { countExternalImages } from "../src/lib/pdf/external-media.ts";
 import { parseConversationData } from "../src/lib/conversation/validation.ts";
 
 const read = (path) => readFileSync(fileURLToPath(new URL("../"+path,import.meta.url)),"utf8");
@@ -26,47 +26,42 @@ test("Vercel configuration uses Next.js and leaves defaults intact",()=>{
  assert.match(read("next.config.ts"),/no-store/);
 });
 
-test("default PDF import strips external images but keeps embedded data and caption structure",()=>{
- const convo=withMedia();
- const payload=preparePrintPayload(convo,{});
- assert.equal(payload.allowExternalImages,false);
- const layout=payload.conversation.messages[0].blocks[0];
- assert.equal(layout.type,"layout");
- const remote=layout.blocks.find(block=>block.type==="image" && /Chart/.test(block.alt));
- const local=layout.blocks.find(block=>block.type==="image" && /Embedded raster/.test(block.alt));
- assert.equal(remote.src,undefined);
- assert.equal(remote.sourceType,"unknown");
- assert.match(remote.alt,/external image not loaded/);
- assert.match(local.src,/^data:image\/png;base64,/);
- assert.equal(parseConversationData(payload.conversation).ok,true);
- assert.match(JSON.stringify(convo),/https:\/\/example.net\/private.png/);
+test("preview keeps remote and embedded images together by default", () => {
+  const { conversation } = preparePrintPayload(withMedia(), {});
+  const layout = conversation.messages[0].blocks[0];
+  assert.equal(layout.type, "layout");
+  const images = layout.blocks.filter(block => block.type === "image");
+  assert.deepEqual(images.map(image => image.alt), ["Chart", "Embedded raster"]);
+  assert.equal(images[0].src, "https://example.net/private.png");
+  assert.equal(images[0].sourceType, "remote");
+  assert.match(images[1].src, /^data:image\/png;base64,/);
+  assert.equal(parseConversationData(conversation).ok, true);
 });
 
-test("explicit consent permits valid remote media without weakening source validation",()=>{
- const convo=withMedia();
- const payload=preparePrintPayload(convo,{},true);
- assert.equal(payload.allowExternalImages,true);
- assert.match(JSON.stringify(payload.conversation),/https:\/\/example.net\/private.png/);
- assert.equal(parseConversationData(payload.conversation).ok,true);
- assert.deepEqual(controlExternalImages(convo,true),convo);
+test("preview rejects invalid primary and fallback image sources", () => {
+  for (const change of [{ src: "file:///local.png" }, { alternateSources: ["file:///local.png"] }]) {
+    const conversation = withMedia();
+    const image = conversation.messages[0].blocks[0].blocks.find(block => block.type === "image");
+    Object.assign(image, change);
+    assert.throws(() => preparePrintPayload(conversation, {}), /Invalid conversation/);
+  }
 });
 
-test("nested external image suppression is stable and does not mutate source data",()=>{
- const convo=withMedia();
- const filtered=controlExternalImages(convo,false);
- const again=controlExternalImages(filtered,false);
- assert.deepEqual(again,filtered);
- assert.notDeepEqual(filtered,convo);
- const message=filtered.messages[0];
- assert.ok(message.blocks[0].blocks.find(block=>block.type==="image"&&block.src===undefined));
- assert.equal(parseConversationData(filtered).ok,true);
+test("nested image counts exclude embedded images and repeated previews preserve the input", () => {
+  const conversation = withMedia();
+  const original = structuredClone(conversation);
+  assert.equal(countExternalImages(conversation), 1);
+  const first = preparePrintPayload(conversation, {});
+  assert.equal(countExternalImages(first.conversation), 1);
+  assert.deepEqual(preparePrintPayload(first.conversation, first.preferences), first);
+  assert.deepEqual(conversation, original);
 });
 
 test("privacy text, noindex and response protections remain visible for controlled testing",()=>{
  assert.match(read("src/app/layout.tsx"),/index: false/);
  assert.match(read("src/app/privacy/page.tsx"),/browser/);
  assert.match(read("src/components/site-footer.tsx"),/href="\/privacy"/);
- assert.match(read("src/components/pdf-export-controls.tsx"),/Load external images/);
+ assert.match(read("src/components/pdf-export-controls.tsx"),/browser contacts image hosts/);
  assert.match(read("src/components/import-studio.tsx"),/2_000_000/);
  assert.match(read("src/components/shared-link-lab.tsx"),/8_000_000/);
  assert.match(read("docs/VERCEL_RELEASE.md"),/No deployment is performed/);

@@ -73,7 +73,7 @@ The PDF renderer is kept separate from ChatGPT-specific ingestion. It renders no
 - supported images, SVG diagrams, layouts and static controls;
 - light/dark page themes, A4/Letter, margins, fonts and code wrapping.
 
-The website opens a same-origin print page and invokes the browser print dialog. It does not generate a server-side binary PDF file. Remote image loading is disabled by default and requires explicit user consent.
+The website opens a same-origin print page and invokes the browser print dialog. It does not generate a server-side binary PDF file. Opening the preview loads online images automatically and contacts their hosts. Importing alone does not request those images.
 
 ## Relationship to the browser extension
 

@@ -15,7 +15,7 @@ test("shared-link import connects message review to a real printable PDF", async
   });
   await page.goto("/#inspector");
   await page.locator("#shared-link").fill(url);
-  await page.getByRole("button",{name:"Convert shared link to PDF"}).click();
+  await page.getByRole("button",{name:"Import conversation"}).click();
   await expect(page.getByText("Conversation ready",{exact:true})).toBeVisible();
   await expect(page.getByRole("heading",{name:"Shared link PDF"})).toBeVisible();
   const popupPromise=page.waitForEvent("popup");

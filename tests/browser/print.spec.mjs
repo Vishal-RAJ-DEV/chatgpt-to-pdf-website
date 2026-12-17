@@ -106,12 +106,13 @@ test("120-turn long chat paginates in Letter and retains ordered selectable text
  expect(layout.thead).toBe("table-header-group");
  expect(layout.headerBreak).toMatch(/avoid/);
  const result=await saveArtifacts(popup,testInfo,"long-letter");
- expect(result.pages).toBeGreaterThan(8);
+ expect(result.pages).toBeGreaterThan(10);
  expect(result.pages).toBeLessThan(80);
  expect(result.width).toBeCloseTo(612,0);
  expect(result.height).toBeCloseTo(792,0);
  expect(result.pageTexts.every(t=>t.trim().length>10)).toBe(true);
  const text=result.pageTexts.join(" ");
+ expect(text.match(/LONG_CHAT_TURN_\d{3}/g)).toEqual(longFixture().messages.map(message => message.plainText));
  expect(text.indexOf("LONG_CHAT_TURN_001")).toBeGreaterThan(-1);
  expect(text.indexOf("LONG_CHAT_TURN_120")).toBeGreaterThan(text.indexOf("LONG_CHAT_TURN_001"));
  await opener.close();

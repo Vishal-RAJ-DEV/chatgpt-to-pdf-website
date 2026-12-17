@@ -157,10 +157,33 @@ export const CHATGPT_DOM_CAPTURE_SCRIPT = String.raw`(async function () {
     }
     return false;
   }
+  // Position alone cannot prove completeness. Keep list IDs stable across
+  // scroll passes and mark the capture partial when source IDs are absent.
+  var LIST_TURN = 'ol[aria-label="Conversation"] > li';
+  function listCandidates() {
+    var result = [];
+    var turns = document.querySelectorAll(LIST_TURN);
+    for (var i = 0; i < turns.length; i++) {
+      var turn = turns[i];
+      var heading = turn.firstElementChild;
+      if (!heading || heading.tagName !== "H4" || !isVisible(turn)) continue;
+      var label = normalizeText(heading.getAttribute("aria-label") || heading.textContent);
+      var role = /^You said\s*:?$/i.test(label) ? "user"
+        : /^ChatGPT said\s*:?$/i.test(label) ? "assistant" : null;
+      if (!role) continue;
+      result.push({ element: turn, role: role, listTurn: true,
+        identity: identify(turn, role, i, 0) });
+    }
+    return result;
+  }
   function discoverCandidates(iteration) {
+    // A share can have nested user bubbles but no legacy assistant markers.
+    var publicTurns = listCandidates();
+    if (publicTurns.length) return publicTurns;
     var raw = Array.prototype.slice.call(document.querySelectorAll(ROLE_SELECTOR));
     var fallback = Array.prototype.slice.call(document.querySelectorAll(FALLBACK_ROLE_SELECTOR));
     if (!raw.length) raw = raw.concat(fallback);
+
 
     // First remove nested role markers that belong to an already selected
     // message. Then count messages within each shared turn-level identity.
@@ -225,9 +248,10 @@ export const CHATGPT_DOM_CAPTURE_SCRIPT = String.raw`(async function () {
     return node;
   }
   function cloneMessageHtml(candidate) {
-    var contentRoot = selectContentRoot(candidate.element, candidate.role);
+    var contentRoot = candidate.listTurn ? candidate.element : selectContentRoot(candidate.element, candidate.role);
     if (!contentRoot || !contentRoot.cloneNode) return "";
     var clone = contentRoot.cloneNode(true);
+    if (candidate.listTurn) clone.firstElementChild.remove();
 
     var discard = clone.querySelectorAll("script,style,noscript,template,iframe,nav,aside,footer,form,input,textarea,select,[hidden],[data-testid*='copy' i],[data-testid*='feedback' i],[data-testid*='regenerate' i],[data-testid*='share' i],[data-testid*='read-aloud' i],[aria-label*='Copy' i],[aria-label*='copied' i],[aria-label*='Read aloud' i],[aria-label*='Good response' i],[aria-label*='Bad response' i],[aria-label*='Regenerate' i],.turn-action-controls");
     Array.prototype.forEach.call(discard, function (element) { element.remove(); });
@@ -379,9 +403,9 @@ export const CHATGPT_DOM_CAPTURE_SCRIPT = String.raw`(async function () {
     if (!node) return false;
     var element = node.nodeType === 1 ? node : node.parentElement;
     if (!element) return false;
-    if (typeof element.matches === "function" && element.matches(ROLE_SELECTOR)) return true;
-    if (typeof element.closest === "function" && element.closest(ROLE_SELECTOR)) return true;
-    return typeof element.querySelector === "function" && Boolean(element.querySelector(ROLE_SELECTOR));
+    if (typeof element.matches === "function" && element.matches(ROLE_SELECTOR + "," + LIST_TURN)) return true;
+    if (typeof element.closest === "function" && element.closest(ROLE_SELECTOR + "," + LIST_TURN)) return true;
+    return typeof element.querySelector === "function" && Boolean(element.querySelector(ROLE_SELECTOR + "," + LIST_TURN));
   }
   function mutationTouchesConversationMessage(mutation) {
     if (mutation.type === "attributes" || mutation.type === "characterData") {

@@ -13,6 +13,11 @@ import {
   ShareImportUiError,
 } from "@/lib/extractors/shared-import-errors";
 
+import { validateChatGPTShareLink } from "@/lib/security/shared-link";
+import { importOrigin } from "@/lib/security/import-origin";
+
+const serviceOrigin = importOrigin(process.env.NEXT_PUBLIC_SHARED_LINK_IMPORT_ORIGIN);
+
 type ValidatedResult =
   | {
       ok: true;
@@ -65,11 +70,19 @@ export function SharedLinkLab() {
     setCaptureFailure(null);
     setCaptureNotice("");
     try {
-      const response = await fetch("/api/shared-link/inspect", {
+      const checkedLink = validateChatGPTShareLink(url);
+      if (!checkedLink.ok) {
+        setLinkResult(checkedLink);
+        return;
+      }
+      const response = await fetch(serviceOrigin + "/api/shared-link/inspect", {
+        credentials: "omit",
+        redirect: "error",
+        signal: AbortSignal.timeout(75_000),
         method: "POST",
         headers: { "Content-Type": "application/json" },
         cache: "no-store",
-        body: JSON.stringify({ url, retrieve: true }),
+        body: JSON.stringify({ url: checkedLink.canonicalUrl, retrieve: true }),
       });
 
       let payload: unknown;
@@ -86,13 +99,19 @@ export function SharedLinkLab() {
 
       const record = payload as Record<string, unknown>;
       if (record.ok === true) {
-        if (typeof record.canonicalUrl !== "string" || typeof record.conversionReady !== "boolean"
+        if (record.canonicalUrl !== checkedLink.canonicalUrl || typeof record.conversionReady !== "boolean"
           || typeof record.retrieval !== "string" || typeof record.message !== "string") {
           throw new ShareImportUiError("INVALID_API_RESPONSE", "The import service response is missing required status fields.");
         }
+        if (record.conversionReady !== ("conversation" in record)
+          || (record.conversionReady && (!response.ok || record.retrieval !== "complete"))
+          || (record.warnings !== undefined && (!Array.isArray(record.warnings)
+            || record.warnings.some(item => typeof item !== "string")))) {
+          throw new ShareImportUiError("INVALID_API_RESPONSE", "Inconsistent conversation status.");
+        }
         if ("conversation" in record) {
           const checked = parseConversationData(record.conversation);
-          if (!checked.ok) {
+          if (!checked.ok || (serviceOrigin && checked.data.capturedUrl !== checkedLink.canonicalUrl)) {
             throw new ShareImportUiError("INVALID_CONVERSATION_RESPONSE", "The returned conversation did not pass runtime validation.");
           }
           record.conversation = checked.data;
@@ -233,10 +252,12 @@ export function SharedLinkLab() {
           <span className="text-xs font-bold uppercase tracking-[.19em] text-[#30815a]">Shared link to PDF</span>
           <h2 className="mt-4 max-w-md text-[clamp(2rem,3.2vw,2.7rem)] font-bold tracking-[-.045em] text-[#193a2c]">Convert a shared ChatGPT conversation.</h2>
           <p className="mt-4 max-w-md text-[15px] leading-7 text-[#718778]">
-            Paste a public shared link, open it in ChatGPT, and capture its embedded conversation data locally. Review the imported messages, then save a PDF in your browser.
+            Paste a public ChatGPT share link. Review the imported messages before saving your PDF. If automatic import is unavailable, use browser capture or a local file.
           </p>
           <div className="mt-6 rounded-xl border border-[#dce7dc] bg-[#f7fbf7] p-4 text-[13px] leading-6 text-[#54725c]">
-            Server-side retrieval is disabled by default. The capture bookmarklet reads the share page only after you open it; it does not send the conversation to this website&apos;s server.
+            {serviceOrigin
+              ? <>Import sends the public link to <strong>{serviceOrigin}</strong>. Browser capture and file imports stay on this device.</>
+              : <>Import sends the public link to this site. Browser capture and file imports stay on this device.</>}
           </div>
         </div>
 
@@ -250,7 +271,7 @@ export function SharedLinkLab() {
               className="mt-4 w-full rounded-xl border border-[#d6e4d8] bg-white px-4 py-3.5 text-[13px] text-[#274432] outline-none transition placeholder:text-[#a5b2a7] focus:border-[#439668] focus:ring-2 focus:ring-[#cdebd5]" />
             <button type="submit" disabled={busy || !url.trim()}
               className="mt-3 w-full rounded-xl bg-[#174d36] px-5 py-3.5 text-sm font-semibold text-white transition hover:bg-[#136342] disabled:cursor-not-allowed disabled:opacity-50">
-              {busy ? "Importing conversation…" : "Convert shared link to PDF"}
+              {busy ? "Importing conversation…" : "Import conversation"}
             </button>
           </form>
 
@@ -270,6 +291,9 @@ export function SharedLinkLab() {
                     Error: {linkResult.code ?? "SERVER_RETRIEVAL_DISABLED"}
                     {linkResult.httpStatus ? ` · HTTP ${linkResult.httpStatus}` : ""}
                   </p>
+                  <a className="mt-3 block font-semibold underline" href="#import-studio">
+                    Import an extension file with its print settings
+                  </a>
                   {linkFailure.canRetry && (
                     <button type="button" onClick={() => void inspectLink()} disabled={busy}
                       className="mt-3 rounded-lg border border-[#c98c80] bg-white px-3 py-2 text-xs font-bold text-[#8d493b] disabled:opacity-50">
@@ -300,7 +324,7 @@ export function SharedLinkLab() {
                   </article>
                 ))}
               </div>
-              {linkResult.warnings?.map((warning, i) => <p key={i} className="mt-2 text-xs text-[#876f36]">{warning}</p>)}
+              {linkResult.warnings?.filter(warning => !warning.endsWith("embedded SVG must be sanitized before browser rendering.")).map((warning, i) => <p key={i} className="mt-2 text-xs text-[#876f36]">{warning}</p>)}
               <PdfExportControls key={linkResult.canonicalUrl} conversation={linkResult.conversation}/>
             </div>
           )}
@@ -342,7 +366,7 @@ export function SharedLinkLab() {
               <label htmlFor="captured-html-file" className="mt-4 block text-xs font-semibold text-[#476651]">Clipboard unavailable? Import the downloaded HTML capture</label>
               <input id="captured-html-file" type="file" accept=".html,text/html" onChange={event => void importCapturedFile(event)}
                 className="mt-2 block w-full text-xs text-[#476651] file:mr-3 file:rounded-lg file:border-0 file:bg-[#e9f5eb] file:px-3 file:py-2 file:text-xs file:font-semibold file:text-[#2a7148]" />
-              <p className="mt-3 text-xs text-[#827d5d]">The collector reports verified completion only when it reaches a stable beginning and end, retains stable message identities, and passes continuity checks. Uncertain captures remain visibly partial. Nothing is fetched from ChatGPT by this website&apos;s server.</p>
+              <p className="mt-3 text-xs text-[#827d5d]">The collector reports verified completion only when it reaches a stable beginning and end, retains stable message identities, and passes continuity checks. Uncertain captures remain visibly partial. {linkResult.retrieval === "disabled" ? "Nothing is fetched from ChatGPT by this website's server." : "The capture bookmarklet works locally."}</p>
             </div>
           )}
 

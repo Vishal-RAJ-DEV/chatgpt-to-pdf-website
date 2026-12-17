@@ -33,6 +33,7 @@ export interface HtmlExtractionResult {
 
 type Role = "user" | "assistant";
 type Candidate = {
+  speakerHeading?: HtmlNode;
   marker: HtmlNode;
   role: Role;
   order: number;
@@ -59,7 +60,28 @@ function discoverCandidates(root: HtmlNode): Candidate[] {
     if (role && !withinRole) result.push({ marker: node, role, order: result.length });
     for (const child of children(node)) scan(child, withinRole || Boolean(role));
   }
-  scan(root, false);
+  // The legacy markers can cover only user bubbles on this layout.
+
+  // Public shares may expose only an accessible ordered list. Restrict
+  // detection to direct turns so quoted headings in answers stay content.
+  function scanLists(node: HtmlNode): void {
+    if (ignored(node)) return;
+    if (tag(node) === "ol" && attr(node, "aria-label") === "Conversation") {
+      for (const marker of children(node)) {
+        if (tag(marker) !== "li" || ignored(marker)) continue;
+        const heading = children(marker).find(child => tag(child));
+        if (!heading || tag(heading) !== "h4") continue;
+        const label = normalizedText(attr(heading, "aria-label") || textOf(heading));
+        const role = /^You said\s*:?$/i.test(label) ? "user"
+          : /^ChatGPT said\s*:?$/i.test(label) ? "assistant" : null;
+        if (role) result.push({ marker, role, speakerHeading: heading, order: result.length });
+      }
+      return;
+    }
+    for (const child of children(node)) scanLists(child);
+  }
+  scanLists(root);
+  if (!result.length) scan(root, false);
   return result;
 }
 
@@ -90,6 +112,7 @@ function directChildOf(group: HtmlNode, node: HtmlNode): HtmlNode | null {
 
 function contentNodes(candidate: Candidate): HtmlNode[] {
   const marker = candidate.marker;
+  if (candidate.speakerHeading) return children(marker).filter(child => child !== candidate.speakerHeading);
   if (candidate.role === "user" && !hasAttr(marker, "data-user-message-bubble")) {
     const contents = descendants(marker, (node) =>
       hasAttr(node, "data-user-message-bubble") || hasAttr(node, "data-message-content")
@@ -157,10 +180,10 @@ function documentTitle(root: HtmlDocument): string {
     ? value.slice(0, 4096) : "ChatGPT Conversation";
 }
 
-function fallbackSignals(html: string, root: HtmlDocument, warnings: string[]) {
+function fallbackSignals(html: string, root: HtmlDocument, warnings: string[], hasMessages: boolean) {
   const hydration = html.includes("self.__next_f.push") || html.includes('id="__NEXT_DATA__"');
   const title = documentTitle(root);
-  if (!descendants(root, (node) => messageRole(node) !== null).length) {
+  if (!hasMessages) {
     const rawTitle = title.toLowerCase();
     if (/just a moment|access denied|log in|sign in|verify you are human/i.test(rawTitle)) {
       warnings.push("The HTML looks like an authentication or access-check page, not a transcript.");
@@ -185,8 +208,8 @@ export function extractChatGPTConversationFromHtml(
   const warnings = [
     "Static HTML snapshot only: the entire conversation and rich media cannot be verified. Live DOM collection is not available to this website.",
   ];
-  const hydration = fallbackSignals(html, root, warnings);
   const candidates = discoverCandidates(root);
+  const hydration = fallbackSignals(html, root, warnings, candidates.length > 0);
   const warned: ParserWarnings = { messages: [] };
   const seenIds = new Set<string>();
   let skippedDuplicateIds = 0;

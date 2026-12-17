@@ -1,6 +1,6 @@
 import type { ImageBlock, ImageSourceType } from "@/lib/conversation/content";
 import { safeSourceUrl, supportedImageSource } from "@/lib/conversation/urls";
-import { attr, children, descendants, ignored, parentOf, parseHtmlTree, tag, textOf, type HtmlNode } from "./html-tree";
+import { attr, children, descendants, ignored, isElement, parentOf, parseHtmlTree, tag, textOf, type HtmlNode } from "./html-tree";
 
 /**
  * Portable adaptation of newGptTopdf/chatgptMedia.ts for static, user-supplied HTML.
@@ -22,7 +22,7 @@ const SVG_ATTRS = new Set([
   "spreadmethod", "patternunits", "patterncontentunits", "patterntransform",
   "markerwidth", "markerheight", "markerunits", "refx", "refy", "orient",
   "clippathunits", "maskunits", "maskcontentunits", "clip-path", "mask", "filter",
-  "aria-label", "role",
+  "aria-label", "role", "marker-start", "marker-mid", "marker-end",
 ]);
 const SVG_STYLE = new Set([
   "fill", "stroke", "stroke-width", "stroke-dasharray", "stroke-dashoffset",
@@ -71,7 +71,7 @@ function safePaint(value: string): boolean {
 
 function safeSvgAttribute(name: string, value: string): boolean {
   if (!SVG_ATTRS.has(name) || value.length > 100_000 || /[<>\u0000-\u001f\u007f]/.test(value)) return false;
-  if (["fill", "stroke", "color", "stop-color", "clip-path", "mask", "filter"].includes(name)) return safePaint(value);
+  if (["fill", "stroke", "color", "stop-color", "clip-path", "mask", "filter", "marker-start", "marker-mid", "marker-end"].includes(name)) return safePaint(value);
   if (name === "d" || name === "points" || name === "transform" || name === "viewbox") {
     return value.length <= 100_000 && /^[a-z0-9.,%+\-eE\s()]*$/i.test(value);
   }
@@ -129,15 +129,16 @@ export function serializeSafeSvg(node: HtmlNode): string | null {
           const safe = cssStyle(item.value);
           if (safe) attributes += ' style="' + escapeXml(safe) + '"';
         } else if (safeSvgAttribute(key, item.value)) {
-          const canonical = key === "viewbox" ? "viewBox"
-            : key === "preserveaspectratio" ? "preserveAspectRatio" : key;
+          // parse5 restores XML casing for SVG attributes (markerWidth, refX, etc.).
+          const canonical = item.name;
           attributes += " " + canonical + '="' + escapeXml(item.value) + '"';
         }
       }
     }
     total += attributes.length + name.length * 2 + 5;
     const nested = children(current).map((child) => write(child, depth + 1)).join("");
-    return "<" + name + attributes + ">" + nested + "</" + name + ">";
+    const element = isElement(current) ? current.tagName : name;
+    return "<" + element + attributes + ">" + nested + "</" + element + ">";
   }
   const serialized = write(node, 0);
   return serialized && serialized.length <= MAX_SVG_LENGTH ? serialized : null;
@@ -173,7 +174,6 @@ function imageSource(raw: string | undefined, warnings: MediaWarnings): string |
   const url = /^\/\//.test(value) ? safeSourceUrl("https:" + value)
     : safeSourceUrl(value) ?? (/^(?:\/(?!\/)|\.\/)/.test(value) ? safeSourceUrl(new URL(value, "https://chatgpt.com/").href) : null);
   if (url) {
-    warnings.messages.push("Remote image URLs are preserved without downloading them; image availability and permissions must be checked when exporting.");
     return url;
   }
   warnings.messages.push("Unsafe or unsupported image URL was replaced by a placeholder.");
@@ -232,10 +232,13 @@ export function extractMediaBlock(node: HtmlNode, warnings: MediaWarnings): Imag
     const raw = attr(node, "src") || attr(node, "data-src") || srcsetChoice(node);
     const src = imageSource(raw, warnings);
     if (!src) warnings.messages.push("An image could not be recovered from the provided HTML; an accessible placeholder was retained.");
+    const alternateSources = [0, 1].map(index => safeSourceUrl(attr(node, `data-alternate-${index}`) ?? ""))
+      .filter((href): href is string => Boolean(href) && href !== src);
     const caption = attr(node, "data-caption")?.slice(0, 10_000);
     return {
       type: "image", mediaKind: "image", sourceType: sourceType(src),
       ...(src ? { src } : {}), alt,
+      ...(alternateSources.length ? { alternateSources } : {}),
       ...(caption ? { caption } : {}), ...dims,
     };
   }

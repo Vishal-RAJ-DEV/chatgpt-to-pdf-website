@@ -10,7 +10,7 @@ test("privacy page is available and uninitialized print route remains isolated",
  expect(home.headers()["x-frame-options"]).toBe("DENY");
 });
 
-test("print does not request external images unless the user opts in",async({page,context})=>{
+test("pasted images load only when the user opens the single print preview",async({page,context})=>{
  let outboundRequests=0;
  const asset="https://assets.example.net/release-canary.png";
  await context.route("**/release-canary.png",async(route)=>{
@@ -31,19 +31,17 @@ test("print does not request external images unless the user opts in",async({pag
  const button=page.getByRole("button",{name:"Open print preview / Save as PDF"});
  await expect(button).toBeVisible();
 
- const firstPopup=page.waitForEvent("popup");
- await button.click();
- const blocked=await firstPopup;
- await expect(blocked.locator(".media-placeholder")).toContainText("external image not loaded");
- await expect(blocked.locator('.media-block img[src^="https://"]')).toHaveCount(0);
+ await expect(page.getByText(/browser contacts image hosts/)).toBeVisible();
+ await expect(page.getByRole("checkbox", {name:/Load external images/})).toHaveCount(0);
  expect(outboundRequests).toBe(0);
- await blocked.close();
 
- await page.getByRole("checkbox",{name:/Load external images/}).check();
- const secondPopup=page.waitForEvent("popup");
+ const popup = page.waitForEvent("popup");
  await button.click();
- const allowed=await secondPopup;
- await expect(allowed.locator('.media-block img[src^="https://"]')).toHaveCount(1);
- await expect.poll(()=>outboundRequests).toBe(1);
- await allowed.close();
+ const preview = await popup;
+ const image = preview.getByAltText("External sample");
+ await expect(image).toHaveAttribute("src", asset);
+ await expect(image).toHaveJSProperty("naturalWidth", 1);
+ await expect(preview.locator(".media-placeholder")).toHaveCount(0);
+ expect(outboundRequests).toBe(1);
+ await preview.close();
 });

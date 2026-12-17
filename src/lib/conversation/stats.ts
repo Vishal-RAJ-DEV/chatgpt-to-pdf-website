@@ -11,7 +11,8 @@ export function buildConversationStats(messages: readonly ConversationMessage[])
 
   function inline(nodes: readonly InlineNode[]) {
     for (const node of nodes) {
-      if (node.type === "math") mathNodes++;
+      if (node.type === "image") images++;
+      else if (node.type === "math") mathNodes++;
       else if (node.type === "link") inline(node.children);
     }
   }

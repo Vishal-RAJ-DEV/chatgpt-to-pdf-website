@@ -65,12 +65,12 @@ export function renderBlock(document: Document, block: ContentBlock, preferences
     }
     case "paragraph": {
       const p = el(document, "p");
-      p.appendChild(renderInlineNodes(document, block.children));
+      p.appendChild(renderInlineNodes(document, block.children, preferences.pdfTheme));
       return p;
     }
     case "heading": {
       const h = document.createElement(`h${block.level}`) as HTMLHeadingElement;
-      h.appendChild(renderInlineNodes(document, block.children));
+      h.appendChild(renderInlineNodes(document, block.children, preferences.pdfTheme));
       return h;
     }
     case "ordered-list":
@@ -80,11 +80,11 @@ export function renderBlock(document: Document, block: ContentBlock, preferences
       block.blocks.forEach((child) => quote.appendChild(renderBlock(document, child, preferences)));
       return quote;
     }
-    case "table": return renderTable(document, block);
+    case "table": return renderTable(document, block, preferences.pdfTheme);
     case "horizontal-rule": return el(document, "hr");
     case "code": return renderCodeBlock(document, block, preferences);
     case "math": return renderMath(document, block);
-    case "image": return renderImage(document, block);
+    case "image": return renderImage(document, block, preferences.pdfTheme);
   }
 }
 

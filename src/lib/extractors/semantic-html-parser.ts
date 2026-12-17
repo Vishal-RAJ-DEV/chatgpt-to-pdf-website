@@ -3,7 +3,7 @@ import type {
 } from "@/lib/conversation/content";
 import { safeLinkHref } from "@/lib/conversation/urls";
 import {
-  attr, children, ignored, isElement, normalizedText, parentOf, tag, textOf,
+  attr, children, descendants, ignored, isElement, normalizedText, parentOf, parseHtmlTree, tag, textOf,
   type HtmlNode,
 } from "./html-tree";
 import { extractCodeBlock, isCodeBlock } from "./chatgpt-code";
@@ -56,6 +56,7 @@ function adjacentText(nodes: InlineNode[]): InlineNode[] {
 export function inlineText(nodes: readonly InlineNode[]): string {
   return nodes.map((node) => {
     switch (node.type) {
+      case "image": return node.alt ?? "[Image]";
       case "text": return node.text;
       case "link": return inlineText(node.children);
       case "inline-code": return node.text;
@@ -89,13 +90,9 @@ function inlineNode(node: HtmlNode, warnings: ParserWarnings, marks: Marks, dept
   if (name === "code" && !hasAncestorPre(node) && !isCodeBlock(node)) {
     return [{ type: "inline-code", text: textOf(node) }];
   }
-  // Inline-only contexts (notably table cells) cannot carry ImageBlock in
-  // the extension-compatible InlineNode schema. Preserve meaningful alt text.
   if (isMediaElement(node)) {
     const image = extractMediaBlock(node, warnings);
-    if (!image) return [];
-    warnings.messages.push("A media item in an inline-only context was represented by its description; PDF layout cannot embed it inside a table cell yet.");
-    return [{ type: "text", text: "[Image: " + (image.alt ?? "media") + "]", ...marks }];
+    return image ? [image] : [];
   }
   const next = marksFor(node, marks);
   const contents = children(node).flatMap((child) => inlineNode(child, warnings, next, depth + 1));
@@ -241,7 +238,20 @@ function contentOf(node: HtmlNode, warnings: ParserWarnings, depth: number): Con
     return blocks;
   }
   if (name === "hr") return [{ type: "horizontal-rule" }];
-  if (isCodeBlock(node)) { const block = extractCodeBlock(node); return block ? [block] : []; }
+  if (isCodeBlock(node)) {
+    const block = extractCodeBlock(node);
+    if (!block) return [];
+    // ChatGPT's Markdown fallback can carry the entire diagram in an SVG fence.
+    // Only replace a complete, drawable SVG, using the normal inert sanitizer.
+    if (block.language === "svg" && /^\s*<svg\b[\s\S]*<\/svg>\s*$/i.test(block.code)) {
+      const svg = descendants(parseHtmlTree(block.code), item => tag(item) === "svg")[0];
+      if (svg && descendants(svg, item => /^(path|rect|line|circle|ellipse|polygon|polyline|text|use)$/.test(tag(item))).length) {
+        const diagram = extractMediaBlock(svg, warnings);
+        if (diagram?.src) return [diagram];
+      }
+    }
+    return [block];
+  }
   if (/^h[1-6]$/.test(name)) {
     const childNodes = asInline(children(node), warnings);
     return childNodes.length ? [{ type: "heading", level: Number(name[1]) as 1|2|3|4|5|6, children: childNodes }] : [];

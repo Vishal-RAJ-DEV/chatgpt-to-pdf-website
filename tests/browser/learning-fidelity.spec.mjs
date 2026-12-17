@@ -4,7 +4,7 @@ import { learningExport } from "../fixtures/learning-ui.mjs";
 import { importExportedConversation } from "../../src/lib/import/export-conversation.ts";
 import { rasterPng } from "./fixtures.mjs";
 
-test("lesson export includes opted-in illustrations, math, progress, quizzes and the diagram",async({page,context},testInfo)=>{
+test("lesson export includes automatically loaded illustrations, math, progress, quizzes and the diagram",async({page,context},testInfo)=>{
  await context.addInitScript(()=>{window.print=()=>{};});
  let requested=0;
  await context.route("https://lesson-assets.example/**",async route=>{
@@ -16,12 +16,12 @@ test("lesson export includes opted-in illustrations, math, progress, quizzes and
  await page.route("**/api/shared-link/inspect",route=>route.fulfill({json:{ok:true,canonicalUrl:url,conversionReady:true,retrieval:"complete",conversation,warnings,message:"Ready"}}));
  await page.goto("/#inspector");
  await page.locator("#shared-link").fill(url);
- await page.getByRole("button",{name:"Convert shared link to PDF"}).click();
- await expect(page.getByRole("button",{name:"Preview PDF with 5 online images"})).toBeVisible();
+ await page.getByRole("button",{name:"Import conversation"}).click();
+ await expect(page.getByRole("button",{name:"Open print preview / Save as PDF"})).toBeVisible();
  expect(requested).toBe(0);
  await page.getByLabel("Page theme").selectOption("dark");
  const pending=page.waitForEvent("popup");
- await page.getByRole("button",{name:"Preview PDF with 5 online images"}).click();
+ await page.getByRole("button",{name:"Open print preview / Save as PDF"}).click();
  const popup=await pending;
  await expect(popup.getByRole("button",{name:"Print / Save as PDF",exact:true})).toBeEnabled();
  await expect(popup.locator(".media-block img")).toHaveCount(5);

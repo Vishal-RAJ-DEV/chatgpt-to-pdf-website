@@ -453,7 +453,38 @@ function applyCaptureDiagnostics(
   return imported;
 }
 
-function importMobilePayload(source: string, sourceUrl: string): ImportedConversation {
+/** Prefer the assistant's authored source to the app's flattened display text.
+ * The latter may duplicate writing blocks as serialized widgets and append
+ * suggestions. User prompts are always preserved verbatim. */
+function publicMessage(message: JsonObject, content: string) {
+  const source = message.role === "assistant" ? asObject(message.source) : null;
+  const model = asObject(source?.dil);
+  const markdown = typeof source?.markdown === "string" && source.markdown.trim()
+    ? source.markdown : content;
+  const refs = Array.isArray(source?.references) ? source.references : [];
+  const writing = refs.some(ref => asObject(ref)?.type === "writing");
+  const text = writing
+    ? markdown.replace(/^:::writing\{[^\r\n]*\}\r?\n([\s\S]*?)^:::[ \t]*\r?$/gm, "$1")
+    : markdown;
+  return {
+    id: message.id, author: { role: message.role },
+    content: { content_type: "text", parts: [
+      text,
+      ...(message.role === "user" && Array.isArray(message.maskedUploads)
+        ? message.maskedUploads.map(() => ({ content_type: "file" })) : []),
+    ] },
+    ...(model?.renderer === "dil-v2" ? {
+      metadata: { model_dil_v2: model, publicReferences: refs },
+    } : {}),
+  };
+}
+
+// The document can contain megabytes of unrelated UI markup. Limit the
+// extracted transcript separately and never slice a conversation to fit.
+export function importMobilePayload(source: string, sourceUrl: string): ImportedConversation {
+  if (new TextEncoder().encode(source).length > 24_000_000) {
+    throw new SharedImportError("SHARE_TOO_LARGE", "The embedded transcript exceeds 24 MB.", 413);
+  }
   let payload: unknown;
   try {
     payload = JSON.parse(source);
@@ -501,9 +532,17 @@ function importMobilePayload(source: string, sourceUrl: string): ImportedConvers
     );
   }
 
+  // Current public shares carry Markdown directly on each role record.
+  // Only normalize protocol 2 here. Preserve the older export-like format.
+  const messages = conversation.messages.map(entry => {
+    const message = asObject(entry);
+    if (!message || typeof message.content !== "string"
+      || (message.role !== "user" && message.role !== "assistant")) return entry;
+    return publicMessage(message, message.content);
+  });
   const imported = importConversationData({
     ...conversation,
-    linear_conversation: conversation.messages,
+    linear_conversation: messages,
   });
   return withSource(imported, sourceUrl);
 }
@@ -555,6 +594,14 @@ export function extractSharedConversation(html: string, sourceUrl: string): Impo
   if (fallback.conversation) {
     const imported = { conversation: fallback.conversation, warnings: fallback.warnings };
     return applyCaptureDiagnostics(imported, readCaptureDiagnostics(doc));
+  }
+
+  // Some public responses have only Open Graph metadata and a self-link.
+  // The browser may still show the complete conversation at the same URL.
+  if (!scripts.length && descendants(doc, node =>
+    tag(node) === "a" && attr(node, "href") === sourceUrl
+      && textOf(node).trim() === "Check out this chat").length) {
+    throw new SharedImportError("SHARE_PREVIEW_ONLY", "The server received a link preview without any messages.");
   }
 
   throw new SharedImportError(
