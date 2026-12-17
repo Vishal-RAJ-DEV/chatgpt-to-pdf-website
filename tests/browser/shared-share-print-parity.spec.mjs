@@ -27,7 +27,7 @@ test("local share HTML import preserves message order through print preview and 
 
   await page.goto("/#inspector");
   await page.locator("#shared-link").fill(sourceUrl);
-  await page.getByRole("button", { name: "Convert shared link to PDF" }).click();
+  await page.getByRole("button", { name: "Import conversation" }).click();
   await expect(page.getByText("Server retrieval is disabled", { exact: true })).toBeVisible();
 
   await page.locator("#captured-html-file").setInputFiles(fixturePath);
