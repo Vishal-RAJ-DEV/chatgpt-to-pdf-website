@@ -7,7 +7,10 @@ import { importExportedConversation, type ExportCatalog } from "@/lib/import/exp
 import { loadChatGPTExportFile } from "@/lib/import/file-import";
 import { importPastedContent, type PasteFormat } from "@/lib/import/pasted-content";
 
-type Imported = { conversation:ConversationData;warnings:string[] };
+import { importExtensionDocument } from "@/lib/import/extension-document";
+import type { ExportPreferences } from "@/lib/conversation/preferences";
+
+type Imported = { preferences?: ExportPreferences; conversation:ConversationData;warnings:string[] };
 
 export function ImportStudio() {
  const [mode,setMode]=useState<PasteFormat>("markdown");
@@ -41,7 +44,9 @@ export function ImportStudio() {
   try{
    if(file.size>35_000_000)throw Error("File exceeds the 35 MB import limit.");
    const lower=file.name.toLowerCase();
-   if(lower.endsWith(".zip")||lower.endsWith(".json")){
+   if (/\.chatpdf(?: \(\d+\))?\.json$/.test(lower)) {
+    setLoaded(importExtensionDocument(await file.text()));
+   } else if(lower.endsWith(".zip")||lower.endsWith(".json")){
     const next=await loadChatGPTExportFile(file);
     setCatalog(next);
     selectExport("0",next);
@@ -69,7 +74,7 @@ export function ImportStudio() {
      <div className="rounded-2xl border border-[#dae9dc] bg-white p-5 sm:p-7">
       <h3 className="font-semibold text-[#254b35]">Import a file</h3>
       <p className="mt-2 text-xs leading-6 text-[#738a79]">
-       Choose a ChatGPT data export (.zip or conversations*.json), an HTML snapshot, Markdown (.md), or plain text (.txt).
+       In the extension’s print preview, choose <strong>Save for website</strong> and select the downloaded .chatpdf.json file here to keep your print settings. You can also choose a ChatGPT data export (.zip or conversations*.json), an HTML snapshot, Markdown (.md), or plain text (.txt).
        Maximum upload size 35 MB. ZIPs only unpack recognized conversation JSON files.
       </p>
       <label htmlFor="conversation-file" className="mt-4 block text-xs font-bold text-[#315c40]">Choose file</label>
@@ -134,7 +139,7 @@ export function ImportStudio() {
         <summary className="cursor-pointer text-xs font-semibold text-[#93672b]">Import warnings ({loaded.warnings.length})</summary>
         {loaded.warnings.slice(0,12).map((warning,i)=><p key={i} className="mt-2 text-xs text-[#976f3e]">{warning}</p>)}
        </details>}
-      <PdfExportControls conversation={loaded.conversation}/>
+      <PdfExportControls conversation={loaded.conversation} initialPreferences={loaded.preferences}/>
      </div>
     )}
    </div>

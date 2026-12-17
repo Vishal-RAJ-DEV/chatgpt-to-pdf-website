@@ -38,7 +38,7 @@ export function renderImage(document: Document, block: ImageBlock): HTMLElement 
     image.decoding = "async";
     image.referrerPolicy = "no-referrer";
     if (block.width && Number.isFinite(block.width)) image.style.width = `${block.width}px`;
-    if (block.height && Number.isFinite(block.height)) image.style.maxHeight = `${block.height}px`;
+    // Let the intrinsic aspect ratio and the print page limit determine height, as in the extension.
     image.addEventListener("error", () => image.replaceWith(placeholder()), { once: true });
     figure.appendChild(image);
   }

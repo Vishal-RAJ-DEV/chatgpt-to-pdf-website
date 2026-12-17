@@ -291,6 +291,9 @@ export function SharedLinkLab() {
                     Error: {linkResult.code ?? "SERVER_RETRIEVAL_DISABLED"}
                     {linkResult.httpStatus ? ` · HTTP ${linkResult.httpStatus}` : ""}
                   </p>
+                  <a className="mt-3 block font-semibold underline" href="#import-studio">
+                    Import an extension file with its print settings
+                  </a>
                   {linkFailure.canRetry && (
                     <button type="button" onClick={() => void inspectLink()} disabled={busy}
                       className="mt-3 rounded-lg border border-[#c98c80] bg-white px-3 py-2 text-xs font-bold text-[#8d493b] disabled:opacity-50">
@@ -363,7 +366,7 @@ export function SharedLinkLab() {
               <label htmlFor="captured-html-file" className="mt-4 block text-xs font-semibold text-[#476651]">Clipboard unavailable? Import the downloaded HTML capture</label>
               <input id="captured-html-file" type="file" accept=".html,text/html" onChange={event => void importCapturedFile(event)}
                 className="mt-2 block w-full text-xs text-[#476651] file:mr-3 file:rounded-lg file:border-0 file:bg-[#e9f5eb] file:px-3 file:py-2 file:text-xs file:font-semibold file:text-[#2a7148]" />
-              <p className="mt-3 text-xs text-[#827d5d]">The collector reports verified completion only when it reaches a stable beginning and end, retains stable message identities, and passes continuity checks. Uncertain captures remain visibly partial. The capture bookmarklet works locally.</p>
+              <p className="mt-3 text-xs text-[#827d5d]">The collector reports verified completion only when it reaches a stable beginning and end, retains stable message identities, and passes continuity checks. Uncertain captures remain visibly partial. {linkResult.retrieval === "disabled" ? "Nothing is fetched from ChatGPT by this website's server." : "The capture bookmarklet works locally."}</p>
             </div>
           )}
 

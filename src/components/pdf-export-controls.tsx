@@ -16,12 +16,15 @@ const SELECTS: Array<Choice<"pdfTheme" | "pageSize" | "messageFilter" | "marginP
   { field: "pdfTheme", label: "Page theme", options: [{ value: "light", label: "Light" }, { value: "dark", label: "Dark" }] },
   { field: "pageSize", label: "Paper size", options: [{ value: "A4", label: "A4" }, { value: "Letter", label: "US Letter" }] },
   { field: "messageFilter", label: "Messages", options: [{ value: "all", label: "All messages" }, { value: "assistant", label: "Assistant only" }, { value: "user", label: "User only" }] },
-  { field: "marginPreset", label: "Margins", options: [{ value: "compact", label: "Compact" }, { value: "normal", label: "Normal" }, { value: "wide", label: "Wide" }, { value: "custom", label: "Custom (11 mm)" }] },
-  { field: "bodyFontFamily", label: "Font family", options: [{ value: "system", label: "System" }, { value: "arial", label: "Arial" }, { value: "georgia", label: "Georgia" }, { value: "times", label: "Times" }] },
+  { field: "marginPreset", label: "Margins", options: [{ value: "compact", label: "Compact" }, { value: "normal", label: "Normal" }, { value: "wide", label: "Wide" }, { value: "custom", label: "Custom" }] },
+  { field: "bodyFontFamily", label: "Font family", options: [{ value: "system", label: "System" }, { value: "arial", label: "Arial" }, { value: "georgia", label: "Georgia" }, { value: "times", label: "Times" }, { value: "verdana", label: "Verdana" }, { value: "tahoma", label: "Tahoma" }, { value: "trebuchet", label: "Trebuchet" }] },
 ];
 
-export function PdfExportControls({ conversation }: { conversation: ConversationData }) {
-  const [preferences, setPreferences] = useState<ExportPreferences>(DEFAULT_EXPORT_PREFERENCES);
+export function PdfExportControls({ conversation, initialPreferences }: {
+  conversation: ConversationData;
+  initialPreferences?: ExportPreferences;
+}) {
+  const [preferences, setPreferences] = useState<ExportPreferences>(initialPreferences ?? DEFAULT_EXPORT_PREFERENCES);
   const [error, setError] = useState("");
   const [allowExternalImages, setAllowExternalImages] = useState(false);
   const onlineImages=countExternalImages(conversation);
