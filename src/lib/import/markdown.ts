@@ -28,6 +28,8 @@ const renderer = new Marked({
     },
   ],
   renderer: {
+    // Keep the state and its label together in the list paragraph.
+    checkbox({ checked }) { return checked ? "☑ " : "☐ "; },
     // ChatGPT export text can itself contain raw HTML; render as inert text,
     // never as a style/control/media element.
     html({ text }) { return escapeHtml(text); },

@@ -107,8 +107,13 @@ async function inspect(request: Request): Promise<Response> {
       });
     }
     try {
-      const imported = await retrieveSharedConversation(result.canonicalUrl).catch(async error => {
-        if (!(error instanceof SharedImportError) || !["SHARE_PREVIEW_ONLY", "UPSTREAM_TIMEOUT", "UPSTREAM_UNAVAILABLE", "SHARE_TOO_LARGE"].includes(error.code)) throw error;
+      const fetchShare = () => retrieveSharedConversation(result.canonicalUrl);
+      const imported = await fetchShare().catch(async error => {
+        if (!(error instanceof SharedImportError) || error.code !== "UPSTREAM_UNAVAILABLE") throw error;
+        await new Promise(resolve => setTimeout(resolve, 1200));
+        return fetchShare();
+      }).catch(async error => {
+        if (!(error instanceof SharedImportError) || !["SHARE_PREVIEW_ONLY", "UPSTREAM_TIMEOUT", "SHARE_TOO_LARGE"].includes(error.code)) throw error;
         const { importBrowserShare } = await import("@/lib/extractors/share-browser");
         return importBrowserShare(result.canonicalUrl);
       });

@@ -209,6 +209,13 @@ function staticHtml(tree: Ui, metadata: Obj, warnings: string[], originalSource:
       case "__chatgptClientDefinedWidget": {
         const widget=obj(obj(obj(metadata.model_dil_v2).clientDefinedWidgets)[str(p.invocationId)]);
         const index=typeof widget.refIndex==="number"?widget.refIndex:widgetIndex++;
+        const refs = metadata.publicReferences;
+        const ref = Array.isArray(refs) ? obj(obj(refs[index]).data) : {};
+        const snippet = obj(ref.data);
+        if (ref.category === "code_block" && typeof snippet.content === "string") {
+          const language = str(snippet.language).replace(/[^\w+-]/g, "");
+          return `<pre><code class="language-${language}">${escape(snippet.content)}</code></pre>`;
+        }
         const source=codeWidgets[index];
         if(!source)throw Error("The diagram widget's source was not supplied.");
         const trimmed=source.trim();

@@ -404,3 +404,32 @@ test("protocol 2 shares preserve direct role and Markdown content records in ord
   assert.equal(conversation.stats.codeBlocks, 1);
   assert.equal(conversation.messages[3].plainText, "Last reply");
 });
+
+test("public writing blocks use the authored text once without app metadata", () => {
+  const original = ':::writing{title="Notes"}\n**Keep me**\n:::';
+  const {conversation} = extractSharedConversation(mobileHtml({
+    kind: "conversation", conversationSourceProtocol: 2,
+    conversation: {messages: [
+      {role: "user", content: "Original", source: {markdown: "Wrong"}},
+      {role: "assistant", content: 'Keep me {"showLoginRequiredCard":false}',
+        source: {markdown: original, references: [{type: "writing"}]}},
+    ]},
+  }), url);
+  assert.deepEqual(conversation.messages.map(m => m.plainText), ["Original", "Keep me"]);
+  assert.equal(conversation.messages[1].blocks[0].children[0].bold, true);
+});
+
+test("public rich source restores the heading and referenced code without executing scripts", () => {
+  const dil = {renderer: "dil-v2", constants: {0: "Heading"},
+    code: 'DIL.render(__dil.jsx(__dil.Fragment,null,__dil.jsx("title",{size:"xl"},__dilConstants["0"]),__dil.jsx("__chatgptClientDefinedWidget",{invocationId:"w"})))',
+    clientDefinedWidgets: {w: {refIndex: 0}}};
+  const {conversation} = extractSharedConversation(mobileHtml({
+    kind: "conversation", conversationSourceProtocol: 2,
+    conversation: {messages: [{role: "assistant", content: "Log in to view this content.# Heading",
+      source: {dil, references: [{data: {category: "code_block", data: {language: "cpp", content: "a < b"}}}]}}]},
+  }), url);
+  const [heading, code] = conversation.messages[0].blocks;
+  assert.equal(heading.type, "heading");
+  assert.equal(code.code, "a < b");
+  assert.doesNotMatch(conversation.messages[0].plainText, /Log in/);
+});

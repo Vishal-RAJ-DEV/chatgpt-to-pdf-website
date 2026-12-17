@@ -453,6 +453,28 @@ function applyCaptureDiagnostics(
   return imported;
 }
 
+/** Prefer the assistant's authored source to the app's flattened display text.
+ * The latter may duplicate writing blocks as serialized widgets and append
+ * suggestions. User prompts are always preserved verbatim. */
+function publicMessage(message: JsonObject, content: string) {
+  const source = message.role === "assistant" ? asObject(message.source) : null;
+  const model = asObject(source?.dil);
+  const markdown = typeof source?.markdown === "string" && source.markdown.trim()
+    ? source.markdown : content;
+  const refs = Array.isArray(source?.references) ? source.references : [];
+  const writing = refs.some(ref => asObject(ref)?.type === "writing");
+  const text = writing
+    ? markdown.replace(/^:::writing\{[^\r\n]*\}\r?\n([\s\S]*?)^:::[ \t]*\r?$/gm, "$1")
+    : markdown;
+  return {
+    id: message.id, author: { role: message.role },
+    content: { content_type: "text", parts: [text] },
+    ...(model?.renderer === "dil-v2" ? {
+      metadata: { model_dil_v2: model, publicReferences: refs },
+    } : {}),
+  };
+}
+
 // The document can contain megabytes of unrelated UI markup. Limit the
 // extracted transcript separately and never slice a conversation to fit.
 export function importMobilePayload(source: string, sourceUrl: string): ImportedConversation {
@@ -512,10 +534,7 @@ export function importMobilePayload(source: string, sourceUrl: string): Imported
     const message = asObject(entry);
     if (!message || typeof message.content !== "string"
       || (message.role !== "user" && message.role !== "assistant")) return entry;
-    return {
-      id: message.id, author: { role: message.role },
-      content: { content_type: "text", parts: [message.content] },
-    };
+    return publicMessage(message, message.content);
   });
   const imported = importConversationData({
     ...conversation,
