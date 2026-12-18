@@ -147,3 +147,12 @@ test("hero shortcuts focus local import and leave a single active export", async
     "A replacement conversation",
   );
 });
+
+test("unknown pages link back to the working converter", async ({ page }) => {
+  const response = await page.goto("/missing-cobalt-page");
+  expect(response.status()).toBe(404);
+  await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
+  await page.getByRole("link", { name: "Return home" }).click();
+  await expect(page).toHaveURL("/");
+  await expect(page.getByLabel("ChatGPT shared link")).toBeEditable();
+});
