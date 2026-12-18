@@ -23,7 +23,8 @@ test("sample controls stay separate from the website theme and real imports", as
   await expect(page.locator("blockquote")).toHaveCount(0);
   await button(page, "Save to My Files").click();
   await expect(page.getByRole("dialog")).toBeVisible();
-  await expect(page.getByLabel("Email")).toBeDisabled();
+  await expect(page.getByRole("dialog")).toContainText("Cloud saving is coming soon");
+  await expect(page.getByRole("dialog").locator("input")).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(button(page, "Save to My Files")).toBeFocused();
   expect(requests).toEqual([]);

@@ -12,6 +12,10 @@ jobs:
     name: Test, typecheck, lint, build
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # Synthetic project intercepted by Playwright. Never use live credentials in CI.
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: https://cobalt-test.supabase.co
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_test_fixture
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5

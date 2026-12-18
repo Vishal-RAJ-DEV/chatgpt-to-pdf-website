@@ -13,6 +13,8 @@ export default function PrivacyPage() {
       <p className="text-xs font-bold uppercase tracking-[.15em] text-[#38805a]">Privacy</p>
       <h1 className="mt-4 text-4xl font-bold">How your conversations are processed</h1>
       <p className="mt-6 leading-7">Files and pasted content are processed in the browser. The application does not upload conversation contents to its own server, store chat histories in a database, or create downloadable server-side files. Printing uses your browser’s Save as PDF dialog.</p>
+      <h2 className="mt-8 text-xl font-semibold">Optional accounts</h2>
+      <p className="mt-3 leading-7">You can convert chats without signing in. Where accounts are enabled, Supabase Auth handles email, password and session information. Google sign-in shares basic profile information with Supabase. Your browser keeps a session in local storage so you stay signed in. Log out on shared devices. Signing in does not upload your conversations or PDFs.</p>
       <h2 className="mt-8 text-xl font-semibold">Saved PDF settings</h2>
       <p className="mt-3 leading-7">This browser remembers your PDF formatting and message filters in local storage. The saved settings exclude conversation content and share links. Choose Reset to defaults in the print options to restore the original settings.</p>
       <h2 className="mt-8 text-xl font-semibold">When network requests happen</h2>

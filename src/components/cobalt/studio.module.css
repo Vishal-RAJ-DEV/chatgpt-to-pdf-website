@@ -776,3 +776,29 @@
 .results:has([aria-label="PDF Studio"]), .local:has([aria-label="PDF Studio"]) {
   width: min(96%, 1480px);
 }
+
+.root .dialog h2 { font-size: 2rem; padding-right: 1.5rem; }
+.root .dialog { text-align:left; overflow-y:auto; max-height:90dvh; }
+.root .dialog fieldset { min-width:0; gap:1rem; }
+.root .dialog .primary { padding:.85rem; }
+.dialog input { min-width:0; font-size:1rem; }
+.dialog button:disabled { opacity:.65; }
+.identity { overflow-wrap:anywhere; font-weight:700; }
+.switches { display:flex; flex-wrap:wrap; justify-content:space-between; color:var(--link); font-size:.9rem; }
+.dialog :is([role="alert"],[role="status"]) { padding:.85rem; background:var(--base); border-radius:.6rem; font-size:.9rem; }
+.dialog [role="alert"] { color:light-dark(#9f2033,#ffbac5); }
+.callback { display:grid; place-items:center; padding-block:2rem; }
+.callback .dialog { box-shadow:0 16px 60px #10287615; }
+.callback a { display:inline-block; margin-top:1rem; color:var(--link); text-decoration:underline; }
+@media(max-width:550px) {
+  .header .actions {gap:.5rem}
+  .header .actions a.signup { font-size:.78rem; padding-inline:.4rem; }
+  .header .actions a.signup svg {display:none}
+  .header .brand svg {display:none}
+  .header .brand {font-size:1rem;}
+  .dialog {padding:2rem 1.25rem;}
+}
+.header .account {
+  white-space: nowrap;
+  min-width: 44px;
+}

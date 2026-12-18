@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from "react";
 import { ArrowUpRight, FileText, Monitor, Moon, Sun, X } from "lucide-react";
+import { Account } from "./account";
 import dynamic from "next/dynamic";
 import { siteConfig } from "@/lib/site-config";
 import s from "./studio.module.css";
@@ -16,48 +17,7 @@ const Files = dynamic(() => import("./workspaces").then((m) => m.Files));
 const Studio = dynamic(() => import("./workspaces").then((m) => m.Studio));
 
 type Screen = "Home" | "PDF Studio" | "My Files";
-type Panel = "Log in" | "Sign up" | "Save to My Files";
 const themes = { System: Monitor, Light: Sun, Dark: Moon };
-
-function Access({
-  panel,
-  open,
-}: {
-  panel: Panel;
-  open: (panel: Panel) => void;
-}) {
-  const signup = panel === "Sign up";
-  return (
-    <>
-      <h2 id="panel-title">{panel}</h2>
-
-      <p>
-        {panel === "Save to My Files"
-          ? "Log in to save a private copy across devices."
-          : "Keep all your PDFs in one place."}
-      </p>
-      <fieldset disabled>
-        <button>Continue with Google</button>
-        <label>
-          Email
-          <input type="email" placeholder="you@example.com" />
-        </label>
-        <label>
-          Password
-          <input type="password" placeholder="••••••••" />
-        </label>
-        <button className={s.primary}>
-          {signup ? "Create account" : "Log in"}
-        </button>
-      </fieldset>
-      <button onClick={() => open(signup ? "Log in" : "Sign up")}>
-        {signup ? "Already registered? Log in" : "New here? Sign up"}
-      </button>
-
-      <small>Design preview only. No files or credentials are collected.</small>
-    </>
-  );
-}
 
 const Navigation = createContext<(screen: Screen) => void>(() => {});
 export function SampleButton({
@@ -86,7 +46,6 @@ export function CobaltShell({ children }: { children: ReactNode }) {
   const [active, activate] = useState<Source>("shared");
   const [screen, setScreen] = useState<Screen>("Home");
   const [theme, setTheme] = useState<keyof typeof themes>("System");
-  const [panel, setPanel] = useState<Panel>("Log in");
   const dialog = useRef<HTMLDialogElement>(null);
   const ThemeIcon = themes[theme];
 
@@ -95,8 +54,7 @@ export function CobaltShell({ children }: { children: ReactNode }) {
     document.getElementById("page-start")?.focus({ preventScroll: true });
     window.scrollTo({ top: 0, behavior: "instant" });
   }
-  function open(next: Panel) {
-    setPanel(next);
+  function openSample() {
     if (!dialog.current?.open) dialog.current?.showModal();
   }
 
@@ -142,6 +100,7 @@ export function CobaltShell({ children }: { children: ReactNode }) {
               </select>
             </label>
 
+            {screen === "Home" && <Account />}
             {screen === "Home" ? (
               <a
                 href={siteConfig.extensionRepository}
@@ -168,7 +127,7 @@ export function CobaltShell({ children }: { children: ReactNode }) {
         {screen !== "Home" && (
           <main id="sample-content">
             {screen === "PDF Studio" ? (
-              <Studio onSave={() => open("Save to My Files")} />
+              <Studio onSave={openSample} />
             ) : (
               <Files />
             )}
@@ -183,7 +142,8 @@ export function CobaltShell({ children }: { children: ReactNode }) {
         >
           <X />
         </button>
-        <Access panel={panel} open={open} />
+        <h2 id="panel-title">Save to My Files</h2>
+        <p>This is a sample document. Cloud saving is coming soon.</p>
       </dialog>
     </div>
   );
