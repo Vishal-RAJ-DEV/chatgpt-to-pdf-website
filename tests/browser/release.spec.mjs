@@ -21,7 +21,7 @@ test("pasted images load only when the user opens the single print preview",asyn
      body:Buffer.from(rasterPng.split(",")[1],"base64"),
    });
  });
- await page.goto("/#import-studio");
+ await page.goto("/features/text-to-pdf");
  await page.locator("#paste-format").selectOption("html");
  await page.locator("#paste-content").fill(
    '<article data-role="assistant"><h2>External media example</h2>'

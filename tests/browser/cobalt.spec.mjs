@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 
+const linkTo = (page, name) => page.getByRole("link", { name, exact: true });
 const button = (page, name) => page.getByRole("button", { name, exact: true });
 
 test("sample controls stay separate from the website theme and real imports", async ({
@@ -15,24 +16,23 @@ test("sample controls stay separate from the website theme and real imports", as
   await expect(theme).toHaveValue("System");
   await expect(page.locator("[data-theme]")).toHaveCSS("color-scheme", "dark");
   await theme.selectOption("Light");
-  await button(page, "Try a sample document").click();
-  await page.getByLabel("Page theme").selectOption("Dark");
-  await expect(page.getByRole("article")).toHaveAttribute("data-paper", "Dark");
+  await linkTo(page, "PDF Studio").last().click();
+  await page.getByLabel("Page theme").selectOption("dark");
+  await expect(
+    page.frameLocator("iframe").locator(".theme-dark"),
+  ).toBeVisible();
   await expect(theme).toHaveValue("Light");
-  await page.getByLabel("Include my prompts").uncheck();
-  await expect(page.locator("blockquote")).toHaveCount(0);
-  await button(page, "Save to My Files").click();
-  await expect(page.getByRole("dialog")).toBeVisible();
-  await expect(page.getByRole("dialog")).toContainText("Cloud saving is coming soon");
-  await expect(page.getByRole("dialog").locator("input")).toHaveCount(0);
-  await page.keyboard.press("Escape");
-  await expect(button(page, "Save to My Files")).toBeFocused();
+  await page.getByLabel("Exclude my prompts").check();
+  await expect(
+    page.frameLocator("iframe").locator(".message-user"),
+  ).toHaveCount(0);
+  await expect(page.getByText("Save to My Files")).toHaveCount(0);
   expect(requests).toEqual([]);
 });
 
 test("sample library keeps the search across all views", async ({ page }) => {
   await page.goto("/");
-  await button(page, "Explore sample files").click();
+  await linkTo(page, "Cloud storage").click();
   await page.getByRole("searchbox").fill("trees");
   for (const view of ["Folders", "Tree", "List"]) {
     await button(page, view).click();
@@ -53,12 +53,16 @@ for (const width of [320, 390, 768, 1440]) {
     await page.evaluate(() => document.fonts.ready);
     for (const name of [
       "Chat to PDF",
-      "Try a sample document",
+      "PDF Studio",
       "My Files",
       "Folders",
       "Tree",
     ]) {
-      await button(page, name).click();
+      await (
+        ["Folders", "Tree"].includes(name)
+          ? button(page, name)
+          : linkTo(page, name).first()
+      ).click();
       await expect
         .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
         .toBe(width);
@@ -68,7 +72,7 @@ for (const width of [320, 390, 768, 1440]) {
 
 test("tree selection and keyboard folder collapse", async ({ page }) => {
   await page.goto("/");
-  await button(page, "Explore sample files").click();
+  await linkTo(page, "Cloud storage").click();
   await button(page, "Tree").click();
   const file = button(page, "Operating systems.pdf");
   await file.click();
@@ -94,7 +98,7 @@ test("the previous preview address leads to the live converter", async ({
   ).toHaveCount(0);
 });
 
-test("hero shortcuts focus local import and leave a single active export", async ({
+test("feature routes keep a single active export and preserve it across navigation", async ({
   page,
   context,
 }) => {
@@ -121,29 +125,39 @@ test("hero shortcuts focus local import and leave a single active export", async
   ).toBeVisible();
   const preview = button(page, "Open print preview / Save as PDF");
   await expect(preview).toHaveCount(1);
-  const chooser = page.waitForEvent("filechooser");
-  await button(page, "Upload file").click();
-  await (
-    await chooser
-  ).setFiles({
+  await linkTo(page, "Import a file").click();
+  await page.locator("#conversation-file").setInputFiles({
     name: "example.txt",
     mimeType: "text/plain",
     buffer: Buffer.from("Assistant:\nUploaded from the hero"),
   });
   await expect(
-    page.getByText("Uploaded from the hero", { exact: false }).first(),
+    page
+      .frameLocator("iframe")
+      .getByText("Uploaded from the hero", { exact: false })
+      .first(),
   ).toBeVisible();
   await expect(preview).toHaveCount(1);
-  await page.getByRole("link", { name: "Paste text" }).click();
-  await expect(page.locator("#paste-content")).toBeFocused();
+  await linkTo(page, "Features").click();
+  await linkTo(page, "Text to PDF").click();
   await page
     .locator("#paste-content")
     .fill("Assistant:\nA replacement conversation");
   await button(page, "Import pasted content").click();
   await expect(preview).toHaveCount(1);
+  await linkTo(page, "My Files").click();
+  await expect(page.getByRole("searchbox")).toBeVisible();
+  await linkTo(page, "PDF Studio").click();
+  await expect(
+    page.frameLocator("iframe").getByText("A replacement conversation"),
+  ).toBeVisible();
+  await expect(page.getByText("Save to My Files")).toHaveCount(0);
   expect(context.pages()).toHaveLength(1);
   const popup = page.waitForEvent("popup");
   await preview.click();
+  await expect(
+    page.getByRole("button", { name: /Save to My Files/ }),
+  ).toBeDisabled();
   await expect((await popup).locator(".export-document")).toContainText(
     "A replacement conversation",
   );
@@ -152,8 +166,72 @@ test("hero shortcuts focus local import and leave a single active export", async
 test("unknown pages link back to the working converter", async ({ page }) => {
   const response = await page.goto("/missing-cobalt-page");
   expect(response.status()).toBe(404);
-  await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Page not found" }),
+  ).toBeVisible();
   await page.getByRole("link", { name: "Return home" }).click();
   await expect(page).toHaveURL("/");
   await expect(page.getByLabel("ChatGPT shared link")).toBeEditable();
+});
+
+test("Home has one navigation, one link input and six distinct feature destinations", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(page.getByRole("navigation")).toHaveCount(1);
+  await expect(page.locator("main input, main textarea")).toHaveCount(1);
+  await expect(page.getByLabel("ChatGPT shared link")).toBeVisible();
+  await expect(
+    page.locator("main details, main #import-studio, main #how-it-works"),
+  ).toHaveCount(0);
+  await expect(page.locator("main button")).toHaveCount(1);
+  const cards = page.locator("#features a");
+  await expect(cards).toHaveCount(6);
+  const paths = await cards.evaluateAll((cards) =>
+    cards.map((a) => a.pathname),
+  );
+  expect(new Set(paths).size).toBe(6);
+  for (const path of [...paths, "/features/how-it-works"]) {
+    const response = await page.goto(path);
+    expect(response.status()).toBe(200);
+    await expect(page.getByRole("navigation")).toHaveCount(1);
+    await expect(page.getByRole("navigation").getByRole("link")).toHaveText([
+      "Chat to PDF",
+      "Features",
+      "PDF Studio",
+      "My Files",
+      "How it works",
+      "Extension",
+    ]);
+    await expect(page.locator("#features")).toHaveCount(0);
+    await expect(
+      page.locator("main").getByRole("heading").first(),
+    ).toBeVisible();
+  }
+});
+
+test("saved HTML has one transcript preview and survives navigating to the guide", async ({
+  page,
+}) => {
+  const { readFile } = await import("node:fs/promises");
+  const html = await readFile(
+    new URL("../fixtures/share-mobile-v2.synthetic.html", import.meta.url),
+    "utf8",
+  );
+  await page.goto("/");
+  await linkTo(page, "Import saved HTML").click();
+  await page.locator("#html-probe").fill(html);
+  await button(page, "Extract HTML locally").click();
+  const messages = page.frameLocator("iframe").locator(".message");
+  await expect(messages).toHaveCount(4);
+  await expect(
+    page.getByText("DUPLICATE_PROMPT_MARKER", { exact: true }),
+  ).toHaveCount(0);
+  await linkTo(page, "How it works").click();
+  await expect(
+    page.getByRole("heading", { name: "How it works" }),
+  ).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole("region", { name: "PDF Studio" })).toBeVisible();
+  await expect(messages).toHaveCount(4);
 });

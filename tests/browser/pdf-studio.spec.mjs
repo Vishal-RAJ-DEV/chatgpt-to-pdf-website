@@ -102,7 +102,7 @@ test("mobile studio fits, handles an empty filter and recovers without losing in
   page,
 }) => {
   await page.setViewportSize({ width: 360, height: 800 });
-  await page.goto("/");
+  await page.goto("/features/text-to-pdf");
   await page.locator("#paste-content").fill("Assistant:\nOnly one answer.");
   await button(page, "Import pasted content").click();
   const frame = paper(page);
@@ -124,7 +124,7 @@ test("mobile studio fits, handles an empty filter and recovers without losing in
 test("Mermaid renders in the embedded paper in both themes", async ({
   page,
 }) => {
-  await page.goto("/");
+  await page.goto("/features/text-to-pdf");
   await page
     .locator("#paste-content")
     .fill("Assistant:\n```mermaid\nflowchart LR\n A[Read] --> B[Export]\n```");

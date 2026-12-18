@@ -1,8 +1,8 @@
 "use client";
 
-import { ImportSource } from "./cobalt/shell";
+
 import s from "./cobalt/studio.module.css";
-import { useContext, useEffect, useRef, useState, type ChangeEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import type { ConversationData } from "@/lib/conversation/conversation";
 import { PdfExportControls } from "@/components/pdf-export-controls";
 import { importExportedConversation, type ExportCatalog } from "@/lib/import/export-conversation";
@@ -14,8 +14,7 @@ import type { ExportPreferences } from "@/lib/conversation/preferences";
 
 type Imported = { preferences?: ExportPreferences; conversation:ConversationData;warnings:string[] };
 
-export function ImportStudio() {
- const { active, activate } = useContext(ImportSource);
+export function ImportStudio({textOnly,onReady}:{textOnly:boolean;onReady:(ready:boolean)=>void}) {
  const review = useRef<HTMLDivElement>(null);
  const [mode,setMode]=useState<PasteFormat>("markdown");
  const [pasted,setPasted]=useState("");
@@ -27,13 +26,13 @@ export function ImportStudio() {
  const [name,setName]=useState("");
 
  useEffect(() => {
-   if (active !== "local") return;
+   onReady(Boolean(loaded));
    if (catalog && catalog.choices.length > 1) {
      document.getElementById("export-choice")?.scrollIntoView({block:"center"});
    } else if (error) {
      review.current?.scrollIntoView({block:"start"});
    }
- }, [active, loaded, error, catalog]);
+ }, [onReady, loaded, error, catalog]);
 
  const reset=()=>{setLoaded(null);setCatalog(null);setSelected("0");setError("");};
  const selectExport=(index:string,source:ExportCatalog|null=catalog)=>{
@@ -47,14 +46,14 @@ export function ImportStudio() {
   }catch(e){setError(e instanceof Error?e.message:"Unable to read the selected conversation.");}
  };
  const paste=()=>{
-  activate("local");
+
   reset();
   try{setLoaded(importPastedContent(pasted,mode));}
   catch(e){setError(e instanceof Error?e.message:"Unable to interpret pasted content.");}
  };
  const fileSelected=async(event:ChangeEvent<HTMLInputElement>)=>{
   const file=event.target.files?.[0];reset();setName(file?.name??"");if(!file)return;
-  activate("local");
+
   setBusy(true);
   try{
    if(file.size>35_000_000)throw Error("File exceeds the 35 MB import limit.");
@@ -79,14 +78,14 @@ export function ImportStudio() {
    <div className="mx-auto">
     <div className="max-w-2xl">
      <p className="text-xs font-bold uppercase tracking-[.18em] text-[color:var(--ink)]">On this device</p>
-     <h2 className="mt-3 text-3xl font-bold tracking-tight text-[color:var(--ink)]">File or text</h2>
+     <h1 className="mt-3">{textOnly ? "Text to PDF" : "Import a file"}</h1>
      <p className="mt-3 text-sm leading-7 text-[color:var(--ink)]">
-      Your files and pasted text stay in this browser. Choose the conversation you want to print.
+      Your content stays in this browser. Review the conversation before printing.
      </p>
     </div>
-    <div className="mt-8 grid gap-6 lg:grid-cols-2">
-     <div className="rounded-2xl border border-[color:var(--rule)] bg-[color:var(--surface)] p-5 sm:p-7">
-      <h3 className="font-semibold text-[color:var(--ink)]">Import a file</h3>
+    <div className="mt-8">
+     {!textOnly ? <div className="rounded-2xl border border-[color:var(--rule)] bg-[color:var(--surface)] p-5 sm:p-7">
+      <h3 className="font-semibold text-[color:var(--ink)]">Supported formats</h3>
       <p className="mt-2 text-xs leading-6 text-[color:var(--ink)]">
        In the extension’s print preview, choose <strong>Save for website</strong> and select the downloaded .chatpdf.json file here to keep your print settings. You can also choose a ChatGPT data export (.zip or conversations*.json), an HTML snapshot, Markdown (.md), or plain text (.txt).
        Maximum upload size 35 MB. ZIPs only unpack recognized conversation JSON files.
@@ -98,7 +97,7 @@ export function ImportStudio() {
       {catalog&&(
        <div className="mt-5">
         <label htmlFor="export-choice" className="text-xs font-bold text-[color:var(--ink)]">Choose a conversation from the export ({catalog.choices.length})</label>
-        <select id="export-choice" value={selected} onChange={event=>{activate("local");selectExport(event.target.value);}}
+        <select id="export-choice" value={selected} onChange={event=>{selectExport(event.target.value);}}
          className="mt-2 w-full rounded-lg border border-[color:var(--rule)] bg-[color:var(--surface)] px-3 py-3 text-sm">
          {catalog.choices.map(item=><option key={item.key} value={item.key}>
           {item.title.slice(0,85)} ({item.messageNodes} nodes)
@@ -107,15 +106,14 @@ export function ImportStudio() {
         <p className="mt-2 text-xs text-[color:var(--warning)]">Only the active reply branch is imported. Missing media are noted, never invented.</p>
        </div>
       )}
-     </div>
-     <div className="rounded-2xl border border-[color:var(--rule)] bg-[color:var(--surface)] p-5 sm:p-7">
+     </div> : <div className="rounded-2xl border border-[color:var(--rule)] bg-[color:var(--surface)] p-5 sm:p-7">
       <h3 className="font-semibold text-[color:var(--ink)]">Paste content</h3>
       <label htmlFor="paste-format" className="mt-3 block text-xs font-bold text-[color:var(--ink)]">Content format</label>
       <select id="paste-format" value={mode} onChange={event=>{setMode(event.target.value as PasteFormat);reset();}}
        className="mt-2 w-full rounded-lg border border-[color:var(--rule)] bg-[color:var(--surface)] px-3 py-3 text-sm">
        <option value="markdown">Markdown (headings, code, tables, math sources)</option>
        <option value="text">Plain text</option>
-       <option value="html">ChatGPT HTML snapshot (role-marked)</option>
+       <option value="html">HTML snippet (role-marked)</option>
       </select>
       <label htmlFor="paste-content" className="mt-4 block text-xs font-bold text-[color:var(--ink)]">Conversation text</label>
       <textarea id="paste-content" rows={7} maxLength={2_000_000} spellCheck={false} value={pasted}
@@ -127,27 +125,17 @@ export function ImportStudio() {
       <p className="mt-2 text-xs leading-5 text-[color:var(--ink)]">
        Use User: and Assistant: on separate lines to separate messages. Without role labels, pasted text becomes one user message.
       </p>
-     </div>
+     </div>}
     </div>
     <div ref={review} className={s.review}>
-    {active==="local" && error&&<p className="mt-5 rounded-xl border border-[color:var(--rule)] bg-[color:var(--base)] p-4 text-sm text-[color:var(--warning)]" role="alert">{error}</p>}
-    {active==="local" && loaded&&(
+    {error&&<p className="mt-5 rounded-xl border border-[color:var(--rule)] bg-[color:var(--base)] p-4 text-sm text-[color:var(--warning)]" role="alert">{error}</p>}
+    {loaded&&(
      <>
      <div className="mt-7 rounded-2xl border border-[color:var(--rule)] bg-[color:var(--surface)] p-5 sm:p-7" role="status" aria-live="polite">
       <div className="flex flex-wrap items-start justify-between gap-3">
        <div>
         <p className="mt-1 text-xs text-[color:var(--ink)]">{loaded.conversation.messageCount} imported messages · {loaded.conversation.stats.codeBlocks} code blocks · {loaded.conversation.stats.mathNodes} math expressions</p>
        </div>
-       <span className="rounded-full bg-[color:var(--base)] px-3 py-1.5 text-xs font-semibold text-[color:var(--warning)]">Possibly partial</span>
-      </div>
-      <div className="mt-4 max-h-28 space-y-2 overflow-y-auto rounded-lg bg-[color:var(--base)] p-3">
-       {loaded.conversation.messages.slice(0,12).map(message=>(
-        <div key={message.id} className="rounded-md border border-[color:var(--rule)] bg-[color:var(--surface)] p-3 text-xs">
-         <strong className="uppercase tracking-wide text-[color:var(--ink)]">{message.role}</strong>
-         <p className="mt-1 whitespace-pre-wrap break-words text-[color:var(--ink)]">{message.plainText.slice(0,350)}</p>
-        </div>
-       ))}
-       {loaded.conversation.messages.length>12&&<p className="text-xs">Showing first 12 messages.</p>}
       </div>
       {loaded.warnings.length>0&&
        <details className="mt-4">

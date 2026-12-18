@@ -38,7 +38,9 @@
   white-space: nowrap;
   margin: 0;
 }
-.header span {
+.studio .header h3 {
+  font-size: 1rem;
+  letter-spacing: normal;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -238,7 +240,7 @@
     padding: 0.75rem;
     gap: 0.7rem;
   }
-  .header span {
+  .studio .header h3 {
     display: none;
   }
   .sidebar {
@@ -275,4 +277,16 @@
   .caption {
     font-size: 0.72rem;
   }
+}
+
+.studio .export .cloudSave {
+  margin-top: 0.45rem;
+  padding: 0.5rem;
+  background: var(--base);
+  color: var(--muted);
+  border: 1px solid var(--rule);
+  font-size: 0.84rem;
+}
+.cloudSave small {
+  font-size: 0.7rem;
 }

@@ -1,6 +1,7 @@
+import { PdfExportControls } from "../pdf-export-controls";
+import { importPastedContent } from "@/lib/import/pasted-content";
 import { useState } from "react";
 import {
-  Cloud,
   FileText,
   Folder,
   FolderTree,
@@ -10,115 +11,42 @@ import {
 } from "lucide-react";
 import s from "./studio.module.css";
 
-export function Studio({ onSave }: { onSave: () => void }) {
-  const [size, setSize] = useState(16);
-  const [paper, setPaper] = useState("Light");
-  const [prompt, setPrompt] = useState(true);
+export function Studio() {
+  const [sample] = useState(() => {
+    const { conversation } = importPastedContent(
+      `User:
+How does a decision tree work?
+
+Assistant:
+## Decision trees
+
+A decision tree asks one question at a time. Each answer leads to another question or a prediction.
+
+### Example: watering a plant
+
+| Soil | Next step |
+| --- | --- |
+| Dry | Water the plant |
+| Moist | Wait and check tomorrow |
+
+User:
+What does that look like in code?
+
+Assistant:
+` +
+        "\n```python\ndef next_step(soil):\n    return 'Water' if soil == 'dry' else 'Wait'\n```",
+      "markdown",
+    );
+    return {
+      ...conversation,
+      title: "Sample conversation · Decision trees",
+      possiblyPartial: false,
+    };
+  });
   return (
-    <section className={s.workspace}>
-      <aside>
-        <small>Sample conversation</small>
-        <h1>PDF Studio</h1>
-        <label>
-          Page theme
-          <select value={paper} onChange={(e) => setPaper(e.target.value)}>
-            <option>Light</option>
-            <option>Dark</option>
-          </select>
-        </label>
-        <label>
-          Body size · {size} px
-          <input
-            type="range"
-            min="13"
-            max="22"
-            value={size}
-            onChange={(e) => setSize(Number(e.target.value))}
-          />
-        </label>
-        <label>
-          <input
-            type="checkbox"
-            checked={prompt}
-            onChange={(e) => setPrompt(e.target.checked)}
-          />{" "}
-          Include my prompts
-        </label>
-        <button className={s.primary} onClick={onSave}>
-          <Cloud /> Save to My Files
-        </button>
-      </aside>
-      <div className={s.desk}>
-        <article
-          className={s.paper}
-          data-paper={paper}
-          style={{ fontSize: size }}
-        >
-          <small>Machine learning / 01</small>
-          <h2>Decision trees</h2>
-          {prompt && <blockquote>How does a decision tree work?</blockquote>}
-          <p>
-            A decision tree asks one question at a time. Each answer leads to
-            another question or a prediction.
-          </p>
-          <svg
-            viewBox="0 0 400 155"
-            role="img"
-            aria-label="If the soil is dry, water the plant. Otherwise, wait."
-          >
-            <path
-              d="M200 40v38H90v35m110-35h110v35"
-              stroke="currentColor"
-              fill="none"
-              strokeWidth="2"
-            />
-            <rect x="102" y="4" width="196" height="44" rx="6" fill="#153ad1" />
-            <rect
-              x="20"
-              y="110"
-              width="140"
-              height="40"
-              rx="6"
-              fill="#def851"
-            />
-            <rect
-              x="240"
-              y="110"
-              width="140"
-              height="40"
-              rx="6"
-              fill="#dde6ff"
-            />
-            <g
-              fontFamily="Inter Variable, sans-serif"
-              fontSize="15"
-              textAnchor="middle"
-            >
-              <text x="200" y="31" fill="white">
-                Is the soil dry?
-              </text>
-              <text x="90" y="68" fill="currentColor">
-                Yes
-              </text>
-              <text x="310" y="68" fill="currentColor">
-                No
-              </text>
-              <text x="90" y="135">
-                Water the plant
-              </text>
-              <text x="310" y="135">
-                Wait
-              </text>
-            </g>
-          </svg>
-          <h3>How to read the tree</h3>
-          <p>
-            Start at the root and follow the branch that matches your answer.
-            The final node is called a leaf.
-          </p>
-        </article>
-      </div>
-    </section>
+    <div className={s.sample}>
+      <PdfExportControls conversation={sample} autoFocus={false} />
+    </div>
   );
 }
 
@@ -172,7 +100,7 @@ export function Files() {
 
   return (
     <section className={s.library}>
-      <small>Sample library</small>
+      <small>Sample library · Cloud saving is coming soon</small>
       <h1>My Files</h1>
       <div className={s.toolbar}>
         <label>

@@ -1,13 +1,13 @@
 "use client";
 
-import { ArrowUpRight, Clipboard, FileUp, Link2 } from "lucide-react";
-import { ImportSource } from "./cobalt/shell";
+import { ArrowUpRight, Link2 } from "lucide-react";
+import Link from "next/link";
 import { Mark } from "./cobalt/mark";
 import s from "./cobalt/studio.module.css";
-import { useContext, useEffect, useRef, useState, type ChangeEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { CAPTURE_HELP, CHATGPT_CAPTURE_BOOKMARKLET } from "@/lib/extractors/shared-page-bookmarklet";
 import { PdfExportControls } from "@/components/pdf-export-controls";
-import type { HtmlProbeResult } from "@/lib/extractors/shared-page-probe";
+
 import { extractSharedConversation } from "@/lib/extractors/shared-page-import";
 import type { ConversationData } from "@/lib/conversation/conversation";
 import { parseConversationData } from "@/lib/conversation/validation";
@@ -41,8 +41,7 @@ type LocalFailure = { code: string; message: string };
 
 type LocalExtraction = { conversation: ConversationData; warnings: string[] };
 
-export function SharedLinkLab() {
-  const { active, activate } = useContext(ImportSource);
+export function SharedLinkLab({htmlOnly,onReady}:{htmlOnly:boolean;onReady:(ready:boolean)=>void}) {
   const result = useRef<HTMLDivElement>(null);
   const [url, setUrl] = useState("");
   const bookmarkletRef = useRef<HTMLAnchorElement>(null);
@@ -54,7 +53,7 @@ export function SharedLinkLab() {
   const [linkResult, setLinkResult] = useState<ValidatedResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [html, setHtml] = useState("");
-  const [probe, setProbe] = useState<HtmlProbeResult | null>(null);
+
   const [extraction, setExtraction] = useState<LocalExtraction | null>(null);
   const [probeError, setProbeError] = useState("");
 
@@ -62,21 +61,24 @@ export function SharedLinkLab() {
     // React intentionally blocks javascript: hrefs. A user-installed bookmarklet
     // is the exception: we assign this constant-only URL to a draggable link.
     if (bookmarkletRef.current) bookmarkletRef.current.href = CHATGPT_CAPTURE_BOOKMARKLET;
-  }, [linkResult, active]);
+  }, [linkResult, extraction]);
 
 
   useEffect(() => {
-    if (linkResult && !(linkResult.ok && linkResult.conversation) && active === "shared" && !advancedRef.current?.open) result.current?.scrollIntoView({block:"start"});
-  }, [linkResult, active]);
+    if (linkResult && !(linkResult.ok && linkResult.conversation) && !advancedRef.current?.open) result.current?.scrollIntoView({block:"start"});
+  }, [linkResult]);
+
+  useEffect(() => {
+    onReady(Boolean(extraction || (linkResult?.ok && linkResult.conversation)));
+  }, [extraction, linkResult, onReady]);
 
   async function inspectLink() {
     if (busy) return;
-    activate("shared");
     if (advancedRef.current) advancedRef.current.open = false;
     setBusy(true);
     setLinkResult(null);
     setExtraction(null);
-    setProbe(null);
+
     setProbeError("");
     setProbeErrorCode(null);
     setCaptureFailure(null);
@@ -146,8 +148,7 @@ export function SharedLinkLab() {
   }
 
   function inspectHtml(sample = html): boolean {
-    activate("shared");
-    setProbe(null);
+
     setExtraction(null);
     setProbeError("");
     setProbeErrorCode(null);
@@ -161,17 +162,6 @@ export function SharedLinkLab() {
       const sourceUrl = linkResult?.ok ? linkResult.canonicalUrl : capturedSource || "https://chatgpt.com/";
       const imported = extractSharedConversation(sample, sourceUrl);
       setExtraction(imported);
-      setProbe({
-        kind: "payload-imported",
-        title: imported.conversation.title,
-        messages: imported.conversation.messages.map(message => ({ role: message.role, text: message.plainText })),
-        signals: {
-          reactFlight: sample.includes("streamController.enqueue"),
-          nextData: sample.includes("__NEXT_DATA__"),
-          roleMarkers: imported.conversation.messageCount,
-        },
-        warnings: imported.warnings,
-      });
       return true;
     } catch (error) {
       setProbeError(error instanceof Error ? error.message : "Could not inspect that HTML.");
@@ -259,7 +249,8 @@ export function SharedLinkLab() {
   const probeFailureGuidance = probeErrorCode ? describeSharedImportFailure(probeErrorCode) : null;
 
   return (
-    <section id="inspector" aria-label="Public shared-link import">
+    <section id="inspector" aria-label={htmlOnly?"Saved HTML import":"Public shared-link import"}>
+      {htmlOnly ? <h1 className={s.htmlTitle}>Import saved HTML</h1> : (
       <div className={s.hero}>
         <Mark />
         <h1>ChatGPT to PDF<span>.</span></h1>
@@ -273,7 +264,7 @@ export function SharedLinkLab() {
               setUrl(event.target.value);
               setLinkResult(null);
               setExtraction(null);
-              setProbe(null);
+
               setProbeError("");
               setCaptureNotice("");
               setCaptureFailure(null);
@@ -282,17 +273,10 @@ export function SharedLinkLab() {
             {busy ? "Importing conversation…" : "Import conversation"} <ArrowUpRight aria-hidden/>
           </button>
         </form>
-        <div className={s.secondary}>
-          <button type="button" onClick={() => document.getElementById("conversation-file")?.click()}>
-            <FileUp aria-hidden/> Upload file
-          </button>
-          <a href="#paste-content"><Clipboard aria-hidden/> Paste text</a>
-        </div>
         <small id="link-help">Only public chatgpt.com/share/ links. Import sends the link to {serviceOrigin || "this site"}.</small>
-      </div>
+      </div>)}
       <div className={s.results} ref={result}>
-        {active === "shared" && <>
-          {linkResult && (
+          {linkResult && !extraction && (
             <div
               role={linkFailure ? "alert" : "status"}
               aria-live="polite"
@@ -308,9 +292,9 @@ export function SharedLinkLab() {
                     Error: {linkResult.code ?? "SERVER_RETRIEVAL_DISABLED"}
                     {linkResult.httpStatus ? ` · HTTP ${linkResult.httpStatus}` : ""}
                   </p>
-                  <a className="mt-3 block font-semibold underline" href="#import-studio">
+                  <Link className="mt-3 block font-semibold underline" href="/features/import">
                     Import an extension file with its print settings
-                  </a>
+                  </Link>
                   {linkFailure.canRetry && (
                     <button type="button" onClick={() => void inspectLink()} disabled={busy}
                       className="mt-3 rounded-lg border border-[color:var(--rule)] bg-[color:var(--surface)] px-3 py-2 text-xs font-bold text-[color:var(--warning)] disabled:opacity-50">
@@ -330,7 +314,7 @@ export function SharedLinkLab() {
 
           {linkResult?.ok && linkResult.conversation && !extraction && (
             <>
-              <h3 className="font-bold">{linkResult.conversation.title}</h3>
+
               <p className="mt-2 text-xs">{linkResult.conversation.messageCount} messages imported · review before saving</p>
               <p className="mt-1 text-xs font-semibold">Completeness: {linkResult.conversation.completeness.state.replaceAll("-", " ")}</p>
               {linkResult.warnings?.filter(warning => !warning.endsWith("embedded SVG must be sanitized before browser rendering.")).map((warning, i) => <p key={i} className="mt-2 text-xs text-[color:var(--warning)]">{warning}</p>)}
@@ -338,7 +322,7 @@ export function SharedLinkLab() {
             </>
           )}
 
-          {linkResult?.ok && !linkResult.conversionReady && (
+          {linkResult?.ok && !linkResult.conversionReady && !extraction && (
             <div className="mt-5 rounded-xl border border-[color:var(--rule)] bg-[color:var(--surface)] p-4 text-[13px] leading-6 text-[color:var(--ink)]">
               <p className="font-bold text-[color:var(--ink)]">Capture the open conversation (without a server)</p>
               <p className="mt-1">Set up the capture bookmark once, then use it while viewing the shared conversation. When an embedded transcript is unavailable, the bookmarklet scans older and newer virtualized turns with overlapping scroll windows, waits for lazy content, verifies continuity and restores your original scroll position. A status panel shows progress and lets you cancel.</p>
@@ -379,16 +363,15 @@ export function SharedLinkLab() {
             </div>
           )}
 
-        </>}
-          <details ref={advancedRef} className={s.advanced}>
-            <summary className="cursor-pointer text-[13px] font-semibold text-[color:var(--ink)]">Import saved HTML</summary>
+        {(htmlOnly || (linkResult?.ok && !linkResult.conversionReady)) && <details ref={advancedRef} open={htmlOnly || (Boolean(html) && !extraction)} className={s.advanced}>
+            <summary className="cursor-pointer text-[13px] font-semibold text-[color:var(--ink)]">{htmlOnly ? "HTML source and extraction" : "Import saved HTML"}</summary>
             <p className="mt-3 text-xs leading-5 text-[color:var(--ink)]">Paste the source of a saved ChatGPT page. Your browser looks for messages locally.</p>
             <label htmlFor="html-probe" className="mt-4 block text-xs font-bold text-[color:var(--ink)]">HTML source</label>
-            <textarea id="html-probe" rows={5} spellCheck={false} value={html} onChange={event => { setHtml(event.target.value); setProbe(null); setExtraction(null); setProbeError(""); setProbeErrorCode(null); }}
+            <textarea id="html-probe" rows={5} spellCheck={false} value={html} onChange={event => { setHtml(event.target.value);  setExtraction(null); setProbeError(""); setProbeErrorCode(null); }}
               placeholder={'<article data-message-author-role="user">Hello</article>'}
               className="mt-2 w-full resize-y rounded-lg border border-[color:var(--rule)] bg-[color:var(--surface)] p-3 font-mono text-[12px] leading-5 text-[color:var(--ink)] outline-none focus:border-[color:var(--rule)]" />
             <button type="button" onClick={() => inspectHtml()} className="mt-3 rounded-lg border border-[color:var(--rule)] bg-[color:var(--base)] px-4 py-2.5 text-xs font-bold text-[color:var(--ink)] transition hover:bg-[color:var(--base)]">Extract HTML locally</button>
-            {active === "shared" && probeError && (
+            {probeError && (
               <div role="alert" className="mt-2 rounded-lg border border-[color:var(--rule)] bg-[color:var(--base)] p-3 text-xs leading-5 text-[color:var(--warning)]">
                 <p className="font-bold">{probeFailureGuidance?.title ?? "Could not inspect this HTML"}</p>
                 <p className="mt-1">{probeError}</p>
@@ -396,39 +379,15 @@ export function SharedLinkLab() {
                 {probeErrorCode && <p className="mt-1 font-semibold">Error: {probeErrorCode}</p>}
               </div>
             )}
-            {active === "shared" && probe && (
-              <div className="mt-4 space-y-3 rounded-lg bg-[color:var(--base)] p-4 text-xs leading-5 text-[color:var(--ink)]" role="status">
-                <p><strong>Result:</strong> {probe.kind.replaceAll("-", " ")} · {probe.messages.length} messages found</p>
-                {probe.title && <p><strong>Title:</strong> {probe.title}</p>}
-                <p><strong>Page signals:</strong> React stream {probe.signals.reactFlight ? "found" : "not found"}, JSON data {probe.signals.nextData ? "found" : "not found"}</p>
-                {probe.messages.slice(0, 10).map((msg, i) => (
-                  <div key={i} className="rounded-md border border-[color:var(--rule)] bg-[color:var(--surface)] p-2.5"><strong>{msg.role}</strong><p className="mt-1 whitespace-pre-wrap break-words">{msg.text.slice(0, 1200)}</p></div>
-                ))}
-                {probe.messages.length > 10 && <p>Showing the first 10 messages here.</p>}
-                {extraction?.conversation && (
-                  <div className="space-y-3 rounded-lg border border-[color:var(--rule)] bg-[color:var(--surface)] p-3">
-                    <p className="font-bold text-[color:var(--ink)]">Structured conversation extracted (partial snapshot)</p>
-                    <p>{extraction.conversation.stats.totalMessages} messages · {extraction.conversation.stats.userMessages} user · {extraction.conversation.stats.assistantMessages} assistant · {extraction.conversation.stats.codeBlocks} code block(s)</p>
-                    <p className="font-semibold">Capture completeness: {extraction.conversation.completeness.state.replaceAll("-", " ")}</p>
-                    <p>Rich blocks: {extraction.conversation.messages.reduce((sum, message) => sum + message.blocks.length, 0)} top-level blocks</p>
-                    {extraction.conversation.messages.slice(0, 8).map((message) => (
-                      <div key={message.id} className="rounded-md border border-[color:var(--rule)] bg-[color:var(--base)] p-3">
-                        <p className="text-[11px] font-bold uppercase tracking-wide">{message.role} · {message.blocks.map((block) => block.type).join(", ")}</p>
-                        <pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-words font-sans text-xs leading-5">{message.plainText.slice(0, 1500)}</pre>
-                      </div>
-                    ))}
-                    {extraction.conversation.messages.length > 8 && <p>Showing the first eight messages of the local extraction.</p>}
-
-                  </div>
-                )}
-                {extraction?.warnings.slice(0, 10).map((warning, i) => (
-                  <p key={i} className="text-[color:var(--warning)]">Extraction note: {warning}</p>
-                ))}
-                {probe.warnings.map((warning, i) => <p key={i} className="text-[color:var(--warning)]">Note: {warning}</p>)}
-              </div>
-            )}
-          </details>
-          {active === "shared" && extraction && <PdfExportControls conversation={extraction.conversation}/>}
+          </details>}
+          {extraction && <>
+            <div className="mt-4 text-sm" role="status">
+              <strong>Structured conversation extracted (partial snapshot)</strong>
+              <p>{extraction.conversation.messageCount} messages found · {extraction.conversation.completeness.state.replaceAll("-", " ")}</p>
+              {extraction.warnings.map((warning,i)=><p key={i} className="text-[color:var(--warning)]">{warning}</p>)}
+            </div>
+            <PdfExportControls conversation={extraction.conversation}/>
+          </>}
       </div>
     </section>
   );

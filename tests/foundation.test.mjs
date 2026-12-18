@@ -9,7 +9,7 @@ const read = (relative) => readFileSync(path.join(root, relative), "utf8");
 
 test("foundational Next.js App Router structure exists", () => {
   for (const file of [
-    "src/app/layout.tsx", "src/app/page.tsx", "src/app/globals.css",
+    "src/app/layout.tsx", "src/app/(site)/page.tsx", "src/app/globals.css",
     "src/app/api/health/route.ts", "next.config.ts",
     "tsconfig.json", "postcss.config.mjs", "eslint.config.mjs",
     ".github/workflows/ci.yml",
@@ -28,12 +28,14 @@ test("configuration is strict, uses Next.js App Router and Tailwind PostCSS", ()
 });
 
 test("the site clearly describes PDF print preview and its limited shared link support", () => {
-  const home = read("src/app/page.tsx");
-  assert.match(home, /<SharedLinkLab \/>/);
+  const home = read("src/app/(site)/page.tsx");
+  const shell = read("src/components/cobalt/shell.tsx");
+  assert.match(shell, /<SharedLinkLab /);
   assert.match(read("src/components/shared-link-lab.tsx"), /Public shared-link import/);
   assert.match(home, /Import a public shared link or local ChatGPT files/);
-  assert.match(home, /<ImportStudio \/>/);
-  assert.match(home, /id="main-content"/);
+  assert.match(shell, /<ImportStudio /);
+  assert.match(home, /id="features"/);
+  assert.match(shell, /id="main-content"/);
   assert.match(read("src/app/layout.tsx"), /lang="en"/);
 });
 

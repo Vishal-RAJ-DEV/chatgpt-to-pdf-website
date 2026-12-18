@@ -11,14 +11,14 @@ function exported(title="Selected conversation") {
 }
 
 test("uploading ChatGPT export JSON selects branch and opens printable PDF view",async({page})=>{
- await page.goto("/#import-studio");
+ await page.goto("/features/import");
  await page.locator("#conversation-file").setInputFiles({
   name:"conversations.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify([exported()])),
  });
  await expect(page.locator("#export-choice")).toBeVisible();
  await expect(page.getByText("Selected conversation",{exact:true})).toBeVisible();
- await expect(page.getByText("Use a sorted array.",{exact:false}).first()).toBeVisible();
- await expect(page.getByText("Unselected regenerated answer")).toHaveCount(0);
+ await expect(page.frameLocator("iframe").getByText("Use a sorted array.",{exact:false}).first()).toBeVisible();
+ await expect(page.frameLocator("iframe").getByText("Unselected regenerated answer")).toHaveCount(0);
  const popupPromise=page.waitForEvent("popup");
  await page.getByRole("button",{name:"Open print preview / Save as PDF"}).click();
  const popup=await popupPromise;
@@ -29,7 +29,7 @@ test("uploading ChatGPT export JSON selects branch and opens printable PDF view"
 });
 
 test("upload ZIP export and paste a labeled Markdown conversation locally",async({page})=>{
- await page.goto("/#import-studio");
+ await page.goto("/features/import");
  const zip=zipSync({
   "conversations.json":strToU8(JSON.stringify([exported("ZIP Imported Conversation")])),
   "user.json":strToU8(JSON.stringify({email:"secret@example.net"})),
@@ -39,9 +39,10 @@ test("upload ZIP export and paste a labeled Markdown conversation locally",async
  });
  await expect(page.getByText("ZIP Imported Conversation",{exact:true})).toBeVisible();
  await expect(page.getByText("secret@example.net")).toHaveCount(0);
+ await page.goto("/features/text-to-pdf");
  await page.locator("#paste-content").fill("User:\nHello there.\n\nAssistant:\n## Greeting\n\nWelcome to the **site**.");
  await page.getByRole("button",{name:"Import pasted content"}).click();
  await expect(page.getByText("Pasted conversation",{exact:true})).toBeVisible();
- await expect(page.getByText("Welcome to the site.",{exact:false})).toBeVisible();
+ await expect(page.frameLocator("iframe").getByText("Welcome to the site.",{exact:false})).toBeVisible();
  await expect(page.locator("#export-choice")).toHaveCount(0);
 });

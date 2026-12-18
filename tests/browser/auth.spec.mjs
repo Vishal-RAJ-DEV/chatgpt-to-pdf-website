@@ -100,6 +100,7 @@ test.describe("Supabase SDK against an isolated test project", () => {
   test("email login, rejected credentials, reload and local logout preserve imported text", async ({
     page,
   }) => {
+    await page.goto("/features/text-to-pdf");
     await page.locator("#paste-content").fill("Assistant:\nKeep this text.");
     await button(page, "Log in").click();
     const form = page.getByRole("dialog");
@@ -192,6 +193,7 @@ test.describe("Supabase SDK against an isolated test project", () => {
     page,
     context,
   }) => {
+    await page.goto("/features/text-to-pdf");
     await page
       .locator("#paste-content")
       .fill("Assistant:\nKeep this document open.");

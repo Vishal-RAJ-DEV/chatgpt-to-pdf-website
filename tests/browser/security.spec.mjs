@@ -19,14 +19,14 @@ test("a directly visited print tab cannot print without validated conversation d
 });
 
 test("an uploaded HTML script stays inert and unsafe image becomes a placeholder",async({page})=>{
- await page.goto("/#import-studio");
+ await page.goto("/features/import");
  const html='<html><body><article data-role="user"><p>Hello</p></article>'
   +'<article data-role="assistant"><p>SAFE_MESSAGE_ONLY</p><script>window.__uploadedProbe=true</script>'
   +'<img alt="blocked sample" width="400" height="200" src="javascript:alert(1)"></article></body></html>';
  await page.locator("#conversation-file").setInputFiles({
   name:"conversation.html",mimeType:"text/html",buffer:Buffer.from(html)
  });
- await expect(page.getByText("SAFE_MESSAGE_ONLY",{exact:false}).first()).toBeVisible();
+ await expect(page.frameLocator("iframe").getByText("SAFE_MESSAGE_ONLY",{exact:false}).first()).toBeVisible();
  expect(await page.evaluate(()=>window.__uploadedProbe)).toBeUndefined();
  const promise=page.waitForEvent("popup");
  await page.getByRole("button",{name:"Open print preview / Save as PDF"}).click();
@@ -38,12 +38,12 @@ test("an uploaded HTML script stays inert and unsafe image becomes a placeholder
 
 test("mobile-width Chrome imports TXT and opens PDF preview without horizontal overflow",async({page})=>{
  await page.setViewportSize({width:390,height:844});
- await page.goto("/#import-studio");
+ await page.goto("/features/import");
  await page.locator("#conversation-file").setInputFiles({
   name:"mobile.txt",mimeType:"text/plain",
   buffer:Buffer.from("User:\nCan you export this?\n\nAssistant:\nMOBILE_IMPORT_SAFE\nNo scripts.")
  });
- await expect(page.getByText("MOBILE_IMPORT_SAFE",{exact:false}).first()).toBeVisible();
+ await expect(page.frameLocator("iframe").getByText("MOBILE_IMPORT_SAFE",{exact:false}).first()).toBeVisible();
  const popupPromise=page.waitForEvent("popup");
  await page.getByRole("button",{name:"Open print preview / Save as PDF"}).click();
  const popup=await popupPromise;

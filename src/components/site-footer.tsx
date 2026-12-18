@@ -8,11 +8,11 @@ export function SiteFooter() {
       <span>
         Chat to PDF · Independent project, not affiliated with OpenAI.
       </span>
-      <nav aria-label="More information">
+      <div>
         <Link href="/privacy">Privacy</Link>
         <a href={siteConfig.websiteRepository}>GitHub</a>
-        <Link href="/api/health">API status</Link>
-      </nav>
+        <Link prefetch={false} href="/api/health">API status</Link>
+      </div>
     </footer>
   );
 }

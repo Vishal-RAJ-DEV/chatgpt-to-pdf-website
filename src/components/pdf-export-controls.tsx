@@ -1,6 +1,7 @@
 "use client";
 
-import { FileText, SlidersHorizontal, Printer, RotateCcw } from "lucide-react";
+import Link from "next/link";
+import { Cloud, FileText, SlidersHorizontal, Printer, RotateCcw } from "lucide-react";
 import { PaperPreview } from "./studio/paper-preview";
 import s from "./studio/studio.module.css";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -127,6 +128,7 @@ export function PdfExportControls({
       ? normalizeExportPreferences(initialPreferences).data
       : readPreferences(),
   );
+  const [previewed, setPreviewed] = useState<ConversationData | null>(null);
   const [storageError, setStorageError] = useState(false);
   const [error, setError] = useState("");
   const onlineImages = useMemo(
@@ -172,6 +174,7 @@ export function PdfExportControls({
     setError("");
     try {
       openPrintPreview(conversation, preferences);
+      setPreviewed(conversation);
     } catch (reason) {
       setError(
         reason instanceof Error
@@ -193,8 +196,8 @@ export function PdfExportControls({
           <FileText aria-hidden />
           <h2>PDF Studio</h2>
         </div>
-        <span title={conversation.title}>{conversation.title}</span>
-        <a href="#shared-link">New import</a>
+        <h3 title={conversation.title}>{conversation.title}</h3>
+        <Link href="/#shared-link">New import</Link>
       </header>
       <div className={s.split}>
         <aside className={s.sidebar} aria-label="Customize PDF">
@@ -396,6 +399,11 @@ export function PdfExportControls({
               <Printer size={18} aria-hidden />
               Open print preview / Save as PDF
             </button>
+            {previewed === conversation && (
+              <button type="button" disabled className={s.cloudSave}>
+                <Cloud size={16} aria-hidden /> Save to My Files <small>Coming soon</small>
+              </button>
+            )}
             {error && (
               <p role="alert" className={s.warning}>
                 {error}
