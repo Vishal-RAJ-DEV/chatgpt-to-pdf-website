@@ -457,7 +457,7 @@ function applyCaptureDiagnostics(
 
 // Protocol 2 can label a failed reply "complete". Only match the whole
 // diagnostic, never an explanation, quoted example or user prompt.
-function failedReply(value: string) {
+export function failedReply(value: string) {
   return /^this response couldn['’]t load\.?$/i.test(value.trim());
 }
 

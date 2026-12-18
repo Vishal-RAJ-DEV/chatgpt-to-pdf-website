@@ -1,5 +1,5 @@
 import { validateChatGPTShareLink } from "@/lib/security/shared-link";
-import { retrieveSharedConversation, SharedImportError } from "@/lib/extractors/shared-link-import";
+import { recoverPublicShare, retrieveSharedConversation, SharedImportError } from "@/lib/extractors/shared-link-import";
 import { getSharedLinkServerRetrievalMode } from "@/lib/extractors/shared-link-policy";
 
 import { importOrigin } from "@/lib/security/import-origin";
@@ -116,7 +116,7 @@ async function inspect(request: Request): Promise<Response> {
         if (!(error instanceof SharedImportError) || !["SHARE_PREVIEW_ONLY", "UPSTREAM_TIMEOUT", "SHARE_TOO_LARGE", "INCOMPLETE_SHARE"].includes(error.code)) throw error;
         const { importBrowserShare } = await import("@/lib/extractors/share-browser");
         return importBrowserShare(result.canonicalUrl);
-      });
+      }).catch(error => recoverPublicShare(result.canonicalUrl, error));
       return respond({ ...result, ...imported, retrieval: "complete", conversionReady: true,
         message: "Conversation imported. Review the messages and save your PDF below." });
     } catch (error) {
