@@ -89,13 +89,13 @@ export function PdfExportControls({ conversation, initialPreferences }: {
   }
 
   return (
-    <div className="mt-4 rounded-xl border border-[#bad9c3] bg-white p-4">
-      <p className="text-sm font-bold text-[#1c5438]">PDF print options</p>
-      <p className="mt-1 text-xs leading-5 text-[#617767]">
+    <div className="mt-4 rounded-xl border border-[color:var(--rule)] bg-[color:var(--surface)] p-4">
+      <p className="text-sm font-bold text-[color:var(--ink)]">PDF print options</p>
+      <p className="mt-1 text-xs leading-5 text-[color:var(--ink)]">
         Changes are saved on this device. Choose “Save as PDF” in the print dialog.
       </p>
-      {storageError && <p role="status" className="text-xs text-amber-800">Storage unavailable. These settings apply only to this view.</p>}
-      <div className="mt-3 flex flex-wrap gap-3 text-xs font-semibold text-[#17603d]">
+      {storageError && <p role="status" className="text-xs text-[color:var(--warning)]">Storage unavailable. These settings apply only to this view.</p>}
+      <div className="mt-3 flex flex-wrap gap-3 text-xs font-semibold text-[color:var(--ink)]">
         <button type="button" onClick={() => save(SAMPLE_STYLE)} className="rounded-lg border px-3 py-2">
           Dark Trebuchet · replies only
         </button>
@@ -105,11 +105,11 @@ export function PdfExportControls({ conversation, initialPreferences }: {
       </div>
       <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
         {SELECTS.map((setting) => (
-          <label key={setting.field} className="text-xs font-semibold text-[#355941]">
+          <label key={setting.field} className="text-xs font-semibold text-[color:var(--ink)]">
             {setting.label}
             <select value={preferences[setting.field] as string}
               onChange={(event) => update(setting.field, event.target.value as ExportPreferences[typeof setting.field])}
-              className="mt-1 w-full rounded-lg border border-[#d1e1d6] bg-white px-3 py-2.5 text-xs">
+              className="mt-1 w-full rounded-lg border border-[color:var(--rule)] bg-[color:var(--surface)] px-3 py-2.5 text-xs">
               {setting.options.map((option) => (
                 <option key={option.value as string} value={option.value as string}>{option.label}</option>
               ))}
@@ -117,42 +117,42 @@ export function PdfExportControls({ conversation, initialPreferences }: {
           </label>
         ))}
         {EXTRA_SELECTS.map(([key, label, options]) => (
-          <label key={key} className="text-xs font-semibold text-[#355941]">
+          <label key={key} className="text-xs font-semibold text-[color:var(--ink)]">
             {label}
             <select value={preferences[key]} onChange={e => update(key, e.target.value as ExportPreferences[typeof key])}
-              className="mt-1 w-full rounded-lg border border-[#d1e1d6] bg-white px-3 py-2.5 text-xs">
+              className="mt-1 w-full rounded-lg border border-[color:var(--rule)] bg-[color:var(--surface)] px-3 py-2.5 text-xs">
               {options.map(option => <option key={option} value={option}>{option[0].toUpperCase() + option.slice(1)}</option>)}
             </select>
           </label>
         ))}
         {preferences.marginPreset === "custom" && (
-          <fieldset className="grid grid-cols-2 gap-3 sm:col-span-2 text-xs text-[#355941]">
+          <fieldset className="grid grid-cols-2 gap-3 sm:col-span-2 text-xs text-[color:var(--ink)]">
             <legend className="mb-2 font-semibold">Custom margins</legend>
             {(["top", "right", "bottom", "left"] as const).map(side => (
               <label key={side} className="capitalize">{side} margin · {preferences.customMargins[side]} mm
                 <input type="range" min={5} max={40} value={preferences.customMargins[side]}
-                  className="mt-2 w-full accent-[#17603d]"
+                  className="mt-2 w-full accent-[color:var(--link)]"
                   onChange={e => update("customMargins", {...preferences.customMargins, [side]: Number(e.target.value)})}/>
               </label>
             ))}
           </fieldset>
         )}
         {preferences.textWeight === "custom" && (
-          <label className="text-xs font-semibold text-[#355941]">
+          <label className="text-xs font-semibold text-[color:var(--ink)]">
             Custom thickness · {preferences.customTextWeight}
             <input type="range" min={100} max={800} step={50} value={preferences.customTextWeight}
-              className="mt-2 w-full accent-[#17603d]"
+              className="mt-2 w-full accent-[color:var(--link)]"
               onChange={e => update("customTextWeight", Number(e.target.value))}/>
           </label>
         )}
-        <label className="text-xs font-semibold text-[#355941]">
+        <label className="text-xs font-semibold text-[color:var(--ink)]">
           Body font size: {preferences.bodyFontSize} pt
-          <input className="mt-3 w-full accent-[#17603d]" type="range" min={8} max={18} step={1}
+          <input className="mt-3 w-full accent-[color:var(--link)]" type="range" min={8} max={18} step={1}
             value={preferences.bodyFontSize} onChange={(e) => update("bodyFontSize", Number(e.target.value))}/>
         </label>
-        <label className="text-xs font-semibold text-[#355941]">
+        <label className="text-xs font-semibold text-[color:var(--ink)]">
           Code font size: {preferences.codeFontSize} pt
-          <input className="mt-3 w-full accent-[#17603d]" type="range" min={8} max={16} step={1}
+          <input className="mt-3 w-full accent-[color:var(--link)]" type="range" min={8} max={16} step={1}
             value={preferences.codeFontSize} onChange={(e) => update("codeFontSize", Number(e.target.value))}/>
         </label>
         {([
@@ -163,25 +163,25 @@ export function PdfExportControls({ conversation, initialPreferences }: {
           ["includeExportDate", "Include export date"],
           ["includeSourceUrl", "Include source link"],
         ] as const).map(([field, label]) => (
-          <label key={field} className="flex items-center gap-2 text-xs text-[#355941]">
-            <input className="accent-[#17603d]" type="checkbox" checked={preferences[field]}
+          <label key={field} className="flex items-center gap-2 text-xs text-[color:var(--ink)]">
+            <input className="accent-[color:var(--link)]" type="checkbox" checked={preferences[field]}
               onChange={(e) => update(field, e.target.checked)}/>
             {label}
           </label>
         ))}
       </div>
       {onlineImages > 0 && (
-        <p className="mt-3 text-xs leading-5 text-[#476651]">
+        <p className="mt-3 text-xs leading-5 text-[color:var(--ink)]">
           Preview includes images and diagrams. Your browser contacts image hosts to load online illustrations.
         </p>
       )}
       <button onClick={open} type="button"
-        className="mt-4 w-full rounded-lg bg-[#174d36] px-5 py-3 text-sm font-semibold text-white hover:bg-[#136342]">
+        className="mt-4 w-full rounded-lg bg-[color:var(--acid)] px-5 py-3 text-sm font-bold text-[#102897]">
         Open print preview / Save as PDF
       </button>
-      {error && <p role="alert" className="mt-2 text-xs text-[#ad3c3c]">{error}</p>}
+      {error && <p role="alert" className="mt-2 text-xs text-[color:var(--warning)]">{error}</p>}
       {conversation.possiblyPartial && (
-        <p className="mt-2 text-xs leading-5 text-[#9c6e2a]">
+        <p className="mt-2 text-xs leading-5 text-[color:var(--warning)]">
           This import may be incomplete. Missing messages, computed styles, and unavailable canvas pixels cannot appear in the PDF.
         </p>
       )}

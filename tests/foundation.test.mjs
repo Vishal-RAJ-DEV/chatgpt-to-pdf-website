@@ -29,7 +29,8 @@ test("configuration is strict, uses Next.js App Router and Tailwind PostCSS", ()
 
 test("the site clearly describes PDF print preview and its limited shared link support", () => {
   const home = read("src/app/page.tsx");
-  assert.match(home, /Public shared-link import/);
+  assert.match(home, /<SharedLinkLab \/>/);
+  assert.match(read("src/components/shared-link-lab.tsx"), /Public shared-link import/);
   assert.match(home, /Import a public shared link or local ChatGPT files/);
   assert.match(home, /<ImportStudio \/>/);
   assert.match(home, /id="main-content"/);

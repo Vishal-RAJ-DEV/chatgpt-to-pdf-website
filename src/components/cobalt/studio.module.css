@@ -553,3 +553,222 @@
     font-size: 0.88rem;
   }
 }
+
+/* The live converter shares the palette with the sample workspaces. */
+.root {
+  --warning: light-dark(#983a21, #ffba99);
+}
+.root :is(a, input, textarea, section, [role="status"]) {
+  scroll-margin-block: 2rem;
+}
+.root a:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
+.root button:disabled {
+  cursor: not-allowed;
+}
+.root input,
+.root textarea,
+.root select {
+  min-width: 0;
+  max-width: 100%;
+}
+.root select {
+  text-overflow: ellipsis;
+}
+.root input[type="file"]::file-selector-button {
+  cursor: pointer;
+}
+.root .header a,
+.secondary a,
+.guide a,
+.footer a {
+  display: inline-flex;
+  gap: 0.5rem;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 600;
+}
+.root .secondary a {
+  border-bottom: 1px solid;
+}
+.root .secondary a:hover {
+  color: var(--acid);
+  text-decoration: none;
+}
+.root .bar:focus-within {
+  box-shadow:
+    0 0 0 4px var(--hero),
+    0 0 0 6px var(--acid);
+}
+.root .bar input:focus {
+  outline: none;
+}
+.root .bar .primary:enabled:hover {
+  background: #edff93;
+}
+.hero small {
+  display: block;
+  margin-inline: auto;
+  overflow-wrap: anywhere;
+}
+.features .feature {
+  gap: 0.9rem;
+  align-content: start;
+}
+.feature span {
+  max-width: 50ch;
+  line-height: 1.75;
+}
+.feature button {
+  justify-self: start;
+  color: var(--link);
+}
+.guide,
+.local,
+.results,
+.footer {
+  margin-inline: auto;
+  width: min(90%, 1240px);
+}
+.results,
+.review {
+  scroll-margin-top: 1.25rem;
+  overflow-wrap: anywhere;
+}
+.results {
+  width: min(90%, 980px);
+}
+.results:has(> div) {
+  padding-top: 1.25rem;
+}
+.advanced {
+  margin-top: 1rem;
+  color: var(--link);
+}
+.advanced:not([open]) {
+  text-align: center;
+}
+.results :is(h3, strong),
+.local h3 {
+  font-size: 1.1em;
+}
+.local {
+  border-top: 1px solid var(--rule);
+  padding-block: 3.5rem;
+}
+.local :is(textarea, input[type="file"], select),
+.results :is(select, textarea) {
+  font-size: 0.9rem;
+}
+.local :is(label, h3),
+.results label {
+  font-weight: 600;
+}
+.local :is(label, select),
+.results label {
+  min-width: 0;
+}
+.local textarea:focus,
+.local input:focus {
+  border-color: var(--link);
+}
+.guide {
+  padding: 3rem 0;
+  border-top: 1px solid var(--rule);
+}
+.guide h2,
+.guide a,
+.local h2 {
+  color: var(--link);
+}
+.guide ol {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 2rem;
+  margin: 2rem 0;
+  list-style: none;
+  counter-reset: step;
+}
+.guide li {
+  line-height: 1.75;
+  font-weight: 450;
+}
+.guide li::before {
+  counter-increment: step;
+  content: "0" counter(step);
+  font: 600 0.95rem var(--mono);
+  color: var(--link);
+}
+.guide strong {
+  display: block;
+  font: 700 1.6rem var(--display);
+  margin: 0.6rem 0;
+}
+.extension,
+.footer,
+.footer nav {
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.extension {
+  background: var(--hero);
+  color: white;
+  padding: clamp(1.5rem, 4vw, 3.5rem);
+  margin: 3.5rem 0;
+  border-radius: 1rem;
+}
+.extension h3 {
+  font-size: clamp(1.7rem, 3vw, 2.5rem);
+  margin-bottom: 0.75rem;
+}
+.extension a {
+  background: var(--acid);
+  color: #102897;
+  padding: 0.8rem 1.2rem;
+  border-radius: 0.6rem;
+}
+.guide details {
+  border-bottom: 1px solid var(--rule);
+  line-height: 1.8;
+  padding: 1rem 0;
+}
+.guide summary {
+  font-weight: 650;
+  padding: 0.5rem 0;
+}
+.guide > a {
+  margin-top: 1.75rem;
+}
+.footer {
+  padding: 1.5rem 0;
+  border-top: 1px solid var(--rule);
+  font-size: 0.85rem;
+}
+@media (max-width: 720px) {
+  .guide ol {
+    grid-template-columns: 1fr;
+  }
+  .local {
+    padding-block: 2rem;
+  }
+  .features {
+    padding: 2.5rem 0;
+  }
+  .local input[type="file"] {
+    padding: 0.5rem;
+  }
+  .root .bar input {
+    font-size: 1rem;
+  }
+  .bar button {
+    white-space: normal;
+  }
+  .root .tabs {
+    font-size: 0.9rem;
+  }
+}

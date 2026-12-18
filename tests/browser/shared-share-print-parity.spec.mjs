@@ -32,7 +32,7 @@ test("local share HTML import preserves message order through print preview and 
 
   await page.locator("#captured-html-file").setInputFiles(fixturePath);
   await expect(page.getByText("Structured conversation extracted (partial snapshot)", { exact: true })).toBeVisible();
-  await expect(page.getByText("4 prototype message(s)", { exact: false })).toBeVisible();
+  await expect(page.getByText("4 messages found", { exact: false })).toBeVisible();
   // Each repeated prompt appears in both the probe list and normalized preview.
   await expect(page.getByText("DUPLICATE_PROMPT_MARKER", { exact: true })).toHaveCount(4);
   await expect(page.getByText("ASSISTANT_START_MARKER", { exact: false }).first()).toBeVisible();
