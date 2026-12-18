@@ -66,7 +66,7 @@ export function SharedLinkLab() {
 
 
   useEffect(() => {
-    if (linkResult && active === "shared" && !advancedRef.current?.open) result.current?.scrollIntoView({block:"start"});
+    if (linkResult && !(linkResult.ok && linkResult.conversation) && active === "shared" && !advancedRef.current?.open) result.current?.scrollIntoView({block:"start"});
   }, [linkResult, active]);
 
   async function inspectLink() {
@@ -329,21 +329,13 @@ export function SharedLinkLab() {
           )}
 
           {linkResult?.ok && linkResult.conversation && !extraction && (
-            <div className="mt-5 rounded-xl border border-[color:var(--rule)] bg-[color:var(--surface)] p-4 text-sm text-[color:var(--ink)]">
+            <>
               <h3 className="font-bold">{linkResult.conversation.title}</h3>
               <p className="mt-2 text-xs">{linkResult.conversation.messageCount} messages imported · review before saving</p>
               <p className="mt-1 text-xs font-semibold">Completeness: {linkResult.conversation.completeness.state.replaceAll("-", " ")}</p>
-              <div className="mt-3 max-h-80 space-y-3 overflow-auto">
-                {linkResult.conversation.messages.map(message => (
-                  <article key={message.id} className="rounded-lg border border-[color:var(--rule)] p-3">
-                    <p className="text-xs font-bold uppercase">{message.role}</p>
-                    <p className="mt-1 whitespace-pre-wrap break-words text-xs leading-5">{message.plainText}</p>
-                  </article>
-                ))}
-              </div>
               {linkResult.warnings?.filter(warning => !warning.endsWith("embedded SVG must be sanitized before browser rendering.")).map((warning, i) => <p key={i} className="mt-2 text-xs text-[color:var(--warning)]">{warning}</p>)}
               <PdfExportControls key={linkResult.canonicalUrl} conversation={linkResult.conversation}/>
-            </div>
+            </>
           )}
 
           {linkResult?.ok && !linkResult.conversionReady && (
@@ -426,7 +418,7 @@ export function SharedLinkLab() {
                       </div>
                     ))}
                     {extraction.conversation.messages.length > 8 && <p>Showing the first eight messages of the local extraction.</p>}
-                    <PdfExportControls conversation={extraction.conversation}/>
+
                   </div>
                 )}
                 {extraction?.warnings.slice(0, 10).map((warning, i) => (
@@ -436,6 +428,7 @@ export function SharedLinkLab() {
               </div>
             )}
           </details>
+          {active === "shared" && extraction && <PdfExportControls conversation={extraction.conversation}/>}
       </div>
     </section>
   );

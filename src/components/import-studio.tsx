@@ -30,7 +30,7 @@ export function ImportStudio() {
    if (active !== "local") return;
    if (catalog && catalog.choices.length > 1) {
      document.getElementById("export-choice")?.scrollIntoView({block:"center"});
-   } else if (loaded || error) {
+   } else if (error) {
      review.current?.scrollIntoView({block:"start"});
    }
  }, [active, loaded, error, catalog]);
@@ -132,15 +132,15 @@ export function ImportStudio() {
     <div ref={review} className={s.review}>
     {active==="local" && error&&<p className="mt-5 rounded-xl border border-[color:var(--rule)] bg-[color:var(--base)] p-4 text-sm text-[color:var(--warning)]" role="alert">{error}</p>}
     {active==="local" && loaded&&(
+     <>
      <div className="mt-7 rounded-2xl border border-[color:var(--rule)] bg-[color:var(--surface)] p-5 sm:p-7" role="status" aria-live="polite">
       <div className="flex flex-wrap items-start justify-between gap-3">
        <div>
-        <h3 className="text-lg font-bold text-[color:var(--ink)]">{loaded.conversation.title}</h3>
         <p className="mt-1 text-xs text-[color:var(--ink)]">{loaded.conversation.messageCount} imported messages · {loaded.conversation.stats.codeBlocks} code blocks · {loaded.conversation.stats.mathNodes} math expressions</p>
        </div>
        <span className="rounded-full bg-[color:var(--base)] px-3 py-1.5 text-xs font-semibold text-[color:var(--warning)]">Possibly partial</span>
       </div>
-      <div className="mt-4 max-h-64 space-y-2 overflow-y-auto rounded-lg bg-[color:var(--base)] p-3">
+      <div className="mt-4 max-h-28 space-y-2 overflow-y-auto rounded-lg bg-[color:var(--base)] p-3">
        {loaded.conversation.messages.slice(0,12).map(message=>(
         <div key={message.id} className="rounded-md border border-[color:var(--rule)] bg-[color:var(--surface)] p-3 text-xs">
          <strong className="uppercase tracking-wide text-[color:var(--ink)]">{message.role}</strong>
@@ -154,8 +154,10 @@ export function ImportStudio() {
         <summary className="cursor-pointer text-xs font-semibold text-[color:var(--warning)]">Import warnings ({loaded.warnings.length})</summary>
         {loaded.warnings.slice(0,12).map((warning,i)=><p key={i} className="mt-2 text-xs text-[color:var(--warning)]">{warning}</p>)}
        </details>}
-      <PdfExportControls conversation={loaded.conversation} initialPreferences={loaded.preferences}/>
      </div>
+      <PdfExportControls key={selected} conversation={loaded.conversation} initialPreferences={loaded.preferences}
+        autoFocus={!catalog || catalog.choices.length <= 1}/>
+     </>
     )}
     </div>
    </div>

@@ -78,10 +78,16 @@ export async function renderMermaidDiagrams(root: HTMLElement, theme: PdfTheme):
         fallback(figure);
         continue;
       }
-      const scratch = document.createElement("div");
+      // Mermaid looks up measurement nodes in the window where it was loaded.
+      // Keep that scratch space in the host even when drawing into Studio's iframe.
+      const host = globalThis.document ?? document;
+      const scratch = host.createElement("div");
+      if (host !== document) {
+        scratch.style.cssText = "position:absolute;left:-100000px;top:0;width:1000px;visibility:hidden";
+      }
       scratch.className = "diagram-measurement";
       scratch.setAttribute("aria-hidden", "true");
-      document.body.appendChild(scratch);
+      host.body.appendChild(scratch);
       try {
         const result = await mermaid.render(`chatpdf-diagram-${++diagramSequence}`, source, scratch);
         const svg = safeDiagramSvg(document, result.svg);

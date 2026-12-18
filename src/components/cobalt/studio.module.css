@@ -772,3 +772,7 @@
     font-size: 0.9rem;
   }
 }
+
+.results:has([aria-label="PDF Studio"]), .local:has([aria-label="PDF Studio"]) {
+  width: min(96%, 1480px);
+}
