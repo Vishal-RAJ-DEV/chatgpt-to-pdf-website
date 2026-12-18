@@ -34,7 +34,7 @@ export default async function FeaturePage({ params }: Props) {
         </li>
         <li>
           <strong>Save</strong>Open print preview, choose Print / Save as PDF
-          and select Save as PDF in your browser.
+          and select Save as PDF in your browser. For a private cloud copy, log in and choose Save to My Files in PDF Studio. Enter a folder such as Courses / Unit 1 to organize your copy.
         </li>
       </ol>
       <div className={s.extension}>
@@ -54,8 +54,7 @@ export default async function FeaturePage({ params }: Props) {
       </details>
       <details>
         <summary>What happens to my chat?</summary>Public shared-link import
-        sends the link to the import service. Local files and pasted text stay
-        in your browser. Opening print preview may contact image hosts.
+        sends the link to the import service. Local imports stay in your browser until you choose Save to My Files. Cloud saving sends the selected messages and settings to the PDF server and stores the PDF in your account. Both print preview and cloud saving may contact image hosts.
       </details>
       <details>
         <summary>What if a link doesn’t work?</summary>Check that the link opens

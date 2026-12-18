@@ -9,7 +9,7 @@ export const features = {
   ],
   "cloud-storage": [
     "Cloud storage",
-    "Preview My Files. Saving to the cloud is coming soon.",
+    "Save private PDFs to My Files and download them on any device.",
   ],
   import: [
     "Import a file",

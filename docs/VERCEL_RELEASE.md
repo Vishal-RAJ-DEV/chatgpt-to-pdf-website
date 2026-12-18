@@ -7,18 +7,18 @@
 ## Import the correct repository
 
 1. Sign into [Vercel](https://vercel.com/) with your GitHub account and select **Add New → Project**.
-2. Choose `Akash1xe/Website_chatGpt_to_PDF` (not `newGptTopdf`). Verify the correct repository and branch before proceeding.
+2. Choose `Vishal-RAJ-DEV/chatgpt-to-pdf-website`. Verify the correct repository and branch before proceeding.
 3. Framework Preset: **Next.js** (auto-detected, reinforced by `vercel.json`).
 4. Root directory: **repository root** (`./`).
 5. Build Command: use the framework default (project `npm run build` → `next build`).
 6. Output directory: leave at the **Next.js framework default**; don't force static output or add `output: "export"`, since the app uses API routes.
-7. Install command: Vercel's default `npm install`, as a lockfile has **not** yet been committed. Pinning dependencies with a reviewed lockfile is a recommended follow-up before a production launch.
+7. Install command: use `npm ci` with the committed lockfile.
 8. Node runtime: choose compatible **Node.js 22** in the project settings where available. The package requires Node 22.12 or newer.
 9. No API keys or environment variables are required for core local file importing and browser printing. **Never** add ChatGPT session cookies or user conversation text to Vercel environment variables.
 
 ## Privacy and release gate
 
-- The current production HTML import and PDF generation are local to the user's browser. The optional shared-link format validator sends the **link URL** to a small Vercel function and never fetches a ChatGPT transcript.
+- HTML import and local printing run in the browser. Optional cloud saving requires the [private bucket and PDF renderer](cloud-pdfs.md). The optional shared-link format validator sends the **link URL** to a small Vercel function and never fetches a ChatGPT transcript.
 - The print preview uses a same-origin window message; no conversation contents go into query parameters, cookies or persistent storage. Opening the preview contacts image hosts automatically. Importing alone does not request images.
 - Keep the project restricted to your approved testers until you intentionally choose to make it public. A public Vercel production URL can still be accessed directly even with `noindex`. Search-engine opt-out is *not* authentication.
 - Do not publish the URL or enable search indexing without owner approval. **No deployment is performed by this repository change.**

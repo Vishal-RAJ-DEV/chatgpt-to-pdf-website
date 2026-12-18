@@ -51,7 +51,13 @@ function GoogleButton({ onClick }: { onClick: () => void }) {
   );
 }
 
-export function Account() {
+export function Account({
+  onUser,
+  trigger,
+}: {
+  onUser: (id: string | null) => void;
+  trigger: React.RefObject<HTMLButtonElement | null>;
+}) {
   const googleTab = useRef<Window | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const [user, setUser] = useState<User | null>(null);
@@ -73,6 +79,7 @@ export function Account() {
         const { data } = auth.onAuthStateChange((event, session) => {
           if (disposed) return;
           setUser(session?.user ?? null);
+          onUser(session?.user.id ?? null);
           if (
             event === "SIGNED_OUT" ||
             event === "PASSWORD_RECOVERY" ||
@@ -88,7 +95,7 @@ export function Account() {
       disposed = true;
       unsubscribe?.();
     };
-  }, []);
+  }, [onUser]);
 
   useEffect(() => {
     // Browsers may also detach a cross-origin window. Never infer an auth
@@ -204,6 +211,7 @@ export function Account() {
   return (
     <>
       <button
+        ref={trigger}
         className={s.account}
         aria-haspopup="dialog"
         onClick={() => open("Log in")}
@@ -236,8 +244,8 @@ export function Account() {
                       <>
                         <p className={s.identity}>{user.email}</p>
                         <p>
-                          Cloud storage is coming soon. Your PDFs still save to
-                          your device.
+                          Choose Save to My Files in PDF Studio for a private
+                          copy. Local printing stays on this device.
                         </p>
                       </>
                     ) : (

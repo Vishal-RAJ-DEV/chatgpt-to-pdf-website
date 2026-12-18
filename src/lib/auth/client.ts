@@ -10,7 +10,7 @@ export const authConfigured = Boolean(
 );
 
 // One browser client per tab. Only the dedicated callback consumes auth codes.
-// This session drives UI only. Future storage must enforce ownership with RLS.
+// This session drives UI only. Storage enforces ownership with RLS.
 let pending: Promise<SupabaseClient> | undefined;
 export function getClient() {
   if (typeof window === "undefined" || !authConfigured || !url || !key)

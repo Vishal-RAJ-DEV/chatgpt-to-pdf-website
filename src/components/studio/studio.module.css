@@ -290,3 +290,8 @@
 .cloudSave small {
   font-size: 0.7rem;
 }
+.studio .export .cloudSave:enabled {background:var(--link);color:var(--surface)}
+.export .cloudSave + p {margin:.5rem 0 0;}
+.export a {color:var(--link);text-decoration:underline}
+.cloudFolder {display:block;font-size:.75rem;text-align:left;margin-top:.9rem}
+.cloudFolder input {width:100%;background:var(--surface);padding:.5rem;border-radius:.45rem;border:1px solid var(--rule);margin-top:.3rem}

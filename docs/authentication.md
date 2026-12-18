@@ -1,6 +1,6 @@
 # Cobalt accounts
 
-Guest conversion, local imports and PDF export work without an account. The sample file explorer uses demonstration data. No PDF or conversation is uploaded to Supabase.
+Guest conversion, local imports and PDF export work without an account. Guests see a sample explorer. Signed-in users can explicitly save a generated PDF in private Supabase Storage. See [Cloud PDFs](cloud-pdfs.md).
 
 ## Configure the project
 
@@ -45,6 +45,6 @@ Close that terminal and rebuild with the real project configuration before using
 
 ## Session boundary
 
-The browser SDK persists and refreshes the session. Logging out clears the local session for the current browser profile. Account state controls presentation only. Future file operations must verify the authenticated user and enforce owner-only access with database and storage policies before accepting private files.
+The browser SDK persists and refreshes the session. Logging out clears the local session for the current browser profile. Account state controls presentation only. Cloud saves verify the access token on the server. Storage policies enforce account ownership on uploads, downloads, listing and deletion.
 
 [Supabase PKCE](https://supabase.com/docs/guides/auth/sessions/pkce-flow) · [Email](https://supabase.com/docs/guides/auth/passwords) · [Google](https://supabase.com/docs/guides/auth/social-login/auth-google) · [SMTP](https://supabase.com/docs/guides/auth/auth-smtp)

@@ -24,7 +24,10 @@ function securityHeaders(paper = false) {
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
-  serverExternalPackages: ["playwright-core"],
+  serverExternalPackages: ["playwright-core", "@sparticuz/chromium"],
+  outputFileTracingIncludes: {
+    "/api/files": ["./node_modules/@sparticuz/chromium/bin/**"],
+  },
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders() },

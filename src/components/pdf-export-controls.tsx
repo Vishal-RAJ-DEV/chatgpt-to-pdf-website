@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { Cloud, FileText, SlidersHorizontal, Printer, RotateCcw } from "lucide-react";
+import { CloudSave } from "./cloud/save";
+import { FileText, SlidersHorizontal, Printer, RotateCcw } from "lucide-react";
 import { PaperPreview } from "./studio/paper-preview";
 import s from "./studio/studio.module.css";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -392,18 +393,19 @@ export function PdfExportControls({
             {onlineImages > 0 && (
               <p>
                 Preview includes images and diagrams.{" "}
-                Your browser contacts image hosts only when you open print preview.
+                Your browser contacts image hosts for print preview. Cloud saves
+                load images on the server.
               </p>
             )}
             <button type="button" onClick={open}>
               <Printer size={18} aria-hidden />
               Open print preview / Save as PDF
             </button>
-            {previewed === conversation && (
-              <button type="button" disabled className={s.cloudSave}>
-                <Cloud size={16} aria-hidden /> Save to My Files <small>Coming soon</small>
-              </button>
-            )}
+            <CloudSave
+              conversation={conversation}
+              preferences={preferences}
+              previewed={previewed === conversation}
+            />
             {error && (
               <p role="alert" className={s.warning}>
                 {error}

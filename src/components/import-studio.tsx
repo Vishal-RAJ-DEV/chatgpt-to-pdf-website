@@ -80,7 +80,7 @@ export function ImportStudio({textOnly,onReady}:{textOnly:boolean;onReady:(ready
      <p className="text-xs font-bold uppercase tracking-[.18em] text-[color:var(--ink)]">On this device</p>
      <h1 className="mt-3">{textOnly ? "Text to PDF" : "Import a file"}</h1>
      <p className="mt-3 text-sm leading-7 text-[color:var(--ink)]">
-      Your content stays in this browser. Review the conversation before printing.
+      Import and print locally. Only Save to My Files sends the selected content to the PDF server.
      </p>
     </div>
     <div className="mt-8">

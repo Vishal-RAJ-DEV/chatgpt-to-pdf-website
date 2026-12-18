@@ -26,7 +26,7 @@ test("sample controls stay separate from the website theme and real imports", as
   await expect(
     page.frameLocator("iframe").locator(".message-user"),
   ).toHaveCount(0);
-  await expect(page.getByText("Save to My Files")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /save to My Files/i })).toHaveCount(0);
   expect(requests).toEqual([]);
 });
 
@@ -151,13 +151,13 @@ test("feature routes keep a single active export and preserve it across navigati
   await expect(
     page.frameLocator("iframe").getByText("A replacement conversation"),
   ).toBeVisible();
-  await expect(page.getByText("Save to My Files")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /save to My Files/i })).toHaveCount(0);
   expect(context.pages()).toHaveLength(1);
   const popup = page.waitForEvent("popup");
   await preview.click();
   await expect(
-    page.getByRole("button", { name: /Save to My Files/ }),
-  ).toBeDisabled();
+    page.getByRole("button", { name: "Log in to save to My Files" }),
+  ).toBeEnabled();
   await expect((await popup).locator(".export-document")).toContainText(
     "A replacement conversation",
   );

@@ -1,6 +1,7 @@
 import { PdfExportControls } from "../pdf-export-controls";
 import { importPastedContent } from "@/lib/import/pasted-content";
-import { useState } from "react";
+import { CloudSession } from "../cloud/session";
+import { useContext, useState } from "react";
 import {
   FileText,
   Folder,
@@ -73,6 +74,7 @@ const documents = [
 const views = { List, Folders: LayoutGrid, Tree: FolderTree };
 
 export function Files() {
+  const { login } = useContext(CloudSession);
   const [view, setView] = useState<keyof typeof views>("List");
   const [selected, setSelected] = useState(documents[0]);
   const [query, setQuery] = useState("");
@@ -100,8 +102,11 @@ export function Files() {
 
   return (
     <section className={s.library}>
-      <small>Sample library · Cloud saving is coming soon</small>
+      <small>Sample library · Log in to see your private PDFs</small>
       <h1>My Files</h1>
+      <button type="button" onClick={login}>
+        Log in to My Files
+      </button>
       <div className={s.toolbar}>
         <label>
           <Search size={18} />
