@@ -12,6 +12,7 @@ import {
 import s from "./studio.module.css";
 
 type Mode = "Log in" | "Sign up" | "Reset password";
+const waitingForGoogle = "Finish signing in with Google in the other tab.";
 const unavailable =
   "Accounts aren’t configured on this site yet. You can still import and print as a guest.";
 
@@ -51,6 +52,7 @@ function GoogleButton({ onClick }: { onClick: () => void }) {
 }
 
 export function Account() {
+  const googleTab = useRef<Window | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const [user, setUser] = useState<User | null>(null);
   const [mode, setMode] = useState<Mode>("Log in");
@@ -87,6 +89,23 @@ export function Account() {
       unsubscribe?.();
     };
   }, []);
+
+  useEffect(() => {
+    // Browsers may also detach a cross-origin window. Never infer an auth
+    // failure from this handle. Only Supabase events confirm a session.
+    if (!visible || notice !== waitingForGoogle) return;
+    const tab = googleTab.current;
+    if (!tab) return;
+    const timer = window.setInterval(() => {
+      if (tab.closed) {
+        setNotice("If sign-in didn’t finish, try Google again or use email.");
+      }
+    }, 500);
+    return () => {
+      window.clearInterval(timer);
+      if (googleTab.current === tab) googleTab.current = null;
+    };
+  }, [visible, notice]);
 
   function change(next: Mode) {
     setMode(next);
@@ -147,6 +166,10 @@ export function Account() {
   }
 
   async function google() {
+    if (googleTab.current && !googleTab.current.closed) {
+      googleTab.current.focus();
+      return;
+    }
     // Open synchronously so the browser keeps the current Studio and imported data.
     const popup = window.open("about:blank", "_blank");
     if (!popup) {
@@ -168,7 +191,8 @@ export function Account() {
       });
       if (error) throw error;
       popup.location.replace(data.url);
-      setNotice("Finish signing in with Google in the other tab.");
+      googleTab.current = popup;
+      setNotice(waitingForGoogle);
     } catch {
       popup.close();
       setError("Couldn’t start Google sign-in. Try again or use email.");

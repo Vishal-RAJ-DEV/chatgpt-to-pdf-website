@@ -5,13 +5,18 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { getClient, authMessage } from "@/lib/auth/client";
 import s from "@/components/cobalt/studio.module.css";
 
-type Result = "Signed in" | "Choose a new password" | "Link unavailable";
+type Result =
+  | "Sign-in cancelled"
+  | "Signed in"
+  | "Choose a new password"
+  | "Link unavailable";
 
 async function finish(rememberRecovery: (id: string) => void): Promise<Result> {
   const params = new URLSearchParams(window.location.search);
   const code = params.get("code");
   // Do not retain codes in history or accept redirect destinations from the URL.
   window.history.replaceState(window.history.state, "", "/auth/callback");
+  if (params.get("error") === "access_denied") return "Sign-in cancelled";
   if (!code || params.has("error")) return "Link unavailable";
   const { auth } = await getClient();
   let recovery = false;
@@ -91,6 +96,12 @@ export default function Callback() {
     >
       <section className={s.dialog}>
         <h2 aria-live="polite">{title}</h2>
+        {title === "Sign-in cancelled" && (
+          <p>
+            Close this tab to return to your document. You can try again or
+            continue as a guest.
+          </p>
+        )}
         {title === "Link unavailable" && (
           <p>
             Request a fresh link and open it in the same browser where you

@@ -31,6 +31,17 @@ test("an invalid link is cleared and cannot redirect the browser", async ({
   await expect(page.locator("input")).toHaveCount(0);
 });
 
+test("declined consent offers a safe return without exposing provider details", async ({
+  page,
+}) => {
+  await page.goto(
+    "/auth/callback?error=access_denied&error_description=private",
+  );
+  await expect(page.getByText("Sign-in cancelled")).toBeVisible();
+  await expect(page).toHaveURL(/\/auth\/callback$/);
+  await expect(page.locator("body")).not.toContainText("private");
+});
+
 test.describe("Supabase SDK against an isolated test project", () => {
   test.skip(
     process.env.NEXT_PUBLIC_SUPABASE_URL !== host,
@@ -177,6 +188,45 @@ test.describe("Supabase SDK against an isolated test project", () => {
     await expect(button(page, "Continue with Google")).toHaveCount(0);
     await expect(page.getByLabel("Email")).toBeEnabled();
   });
+  test("closing Google permits retry and preserves the open PDF", async ({
+    page,
+    context,
+  }) => {
+    await page
+      .locator("#paste-content")
+      .fill("Assistant:\nKeep this document open.");
+    await button(page, "Import pasted content").click();
+    const documentText = page
+      .frameLocator('iframe[title="Live document preview"]')
+      .getByText("Keep this document open.");
+    await expect(documentText).toBeVisible();
+    await button(page, "Log in").click();
+    await context.route(
+      host + "/auth/v1/authorize**",
+      (route) => route.fulfill({ contentType: "text/html", body: "Provider" }),
+      { times: 1 },
+    );
+    const opened = context.waitForEvent("page");
+    await button(page, "Continue with Google").click();
+    const provider = await opened;
+    await expect(provider.getByText("Provider")).toBeVisible();
+    await button(page, "Continue with Google").click();
+    expect(context.pages()).toHaveLength(2);
+    await provider.close();
+    await expect(page.getByRole("dialog")).toContainText("try Google again");
+    const retry = context.waitForEvent("page");
+    await button(page, "Continue with Google").click();
+    await expect(
+      (await retry).getByText("Signed in", { exact: true }),
+    ).toBeVisible();
+    await expect(button(page, "Account")).toBeVisible();
+    await expect(documentText).toBeVisible();
+    await button(page, "Account").click();
+    await button(page, "Log out").click();
+    await expect(button(page, "Log in")).toBeVisible();
+    await expect(documentText).toBeVisible();
+  });
+
   test("Google callback updates original tab without navigating away", async ({
     page,
     context,
