@@ -190,3 +190,11 @@ test("malformed local HTML is never reported as a successful capture import", as
   await expect(page.getByText("Captured HTML imported locally.", { exact: false })).toHaveCount(0);
   await expect(page.getByText("Structured conversation extracted (partial snapshot)", { exact: true })).toHaveCount(0);
 });
+
+test("incomplete assistant replies offer recovery without opening PDF Studio", async ({ page }) => {
+  await inspectWith(page, 422, failedRetrieval("INCOMPLETE_SHARE"));
+  const alert = page.getByRole("alert").filter({ hasText: "An answer is missing from this share" });
+  await expect(alert).toContainText("ChatGPT data export");
+  await expect(page.getByRole("button", { name: "Retry import" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Open print preview/ })).toHaveCount(0);
+});

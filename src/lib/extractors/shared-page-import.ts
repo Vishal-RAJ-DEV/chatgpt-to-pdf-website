@@ -1,4 +1,6 @@
 import type { ConversationData } from "@/lib/conversation/conversation";
+import { buildConversationStats } from "@/lib/conversation/stats";
+import { parseConversationData } from "@/lib/conversation/validation";
 import { importExportedConversation } from "@/lib/import/export-conversation";
 import { extractChatGPTConversationFromHtml } from "./chatgpt-html-extractor";
 import { attr, children, descendants, parseHtmlTree, tag, textOf } from "./html-tree";
@@ -453,14 +455,24 @@ function applyCaptureDiagnostics(
   return imported;
 }
 
+// Protocol 2 can label a failed reply "complete". Only match the whole
+// diagnostic, never an explanation, quoted example or user prompt.
+function failedReply(value: string) {
+  return /^this response couldn['’]t load\.?$/i.test(value.trim());
+}
+
+function incompleteReply(): never {
+  throw new SharedImportError("INCOMPLETE_SHARE", "A shared assistant reply contains a loading error instead of the answer.");
+}
+
 /** Prefer the assistant's authored source to the app's flattened display text.
  * The latter may duplicate writing blocks as serialized widgets and append
  * suggestions. User prompts are always preserved verbatim. */
 function publicMessage(message: JsonObject, content: string) {
   const source = message.role === "assistant" ? asObject(message.source) : null;
   const model = asObject(source?.dil);
-  const markdown = typeof source?.markdown === "string" && source.markdown.trim()
-    ? source.markdown : content;
+  const authored = typeof source?.markdown === "string" ? source.markdown : "";
+  const markdown = authored.trim() && (!failedReply(authored) || !content.trim()) ? authored : content;
   const refs = Array.isArray(source?.references) ? source.references : [];
   const writing = refs.some(ref => asObject(ref)?.type === "writing");
   const text = writing
@@ -481,7 +493,7 @@ function publicMessage(message: JsonObject, content: string) {
 
 // The document can contain megabytes of unrelated UI markup. Limit the
 // extracted transcript separately and never slice a conversation to fit.
-export function importMobilePayload(source: string, sourceUrl: string): ImportedConversation {
+export function importMobilePayload(source: string, sourceUrl: string, pageHtml?: string): ImportedConversation {
   if (new TextEncoder().encode(source).length > 24_000_000) {
     throw new SharedImportError("SHARE_TOO_LARGE", "The embedded transcript exceeds 24 MB.", 413);
   }
@@ -534,16 +546,66 @@ export function importMobilePayload(source: string, sourceUrl: string): Imported
 
   // Current public shares carry Markdown directly on each role record.
   // Only normalize protocol 2 here. Preserve the older export-like format.
+  const pending = new Map<string, JsonObject>();
   const messages = conversation.messages.map(entry => {
     const message = asObject(entry);
     if (!message || typeof message.content !== "string"
       || (message.role !== "user" && message.role !== "assistant")) return entry;
-    return publicMessage(message, message.content);
+    const normalized = publicMessage(message, message.content);
+    const text = normalized.content.parts[0];
+    if (message.role === "assistant" && typeof text === "string" && failedReply(text)) {
+      if (typeof message.id !== "string" || !message.id.trim() || pending.has(message.id)) incompleteReply();
+      pending.set(message.id, message);
+    }
+    return normalized;
   });
   const imported = importConversationData({
     ...conversation,
     linear_conversation: messages,
   });
+  const transcript = imported.conversation;
+  if (pending.size) {
+    // Never match by position: virtualized pages may show only a few turns.
+    const ids = new Set<string>();
+    for (const entry of conversation.messages) {
+      const id = asObject(entry)?.id;
+      if (typeof id !== "string" || !pending.has(id)) continue;
+      if (ids.has(id)) incompleteReply();
+      ids.add(id);
+    }
+    let rendered: Map<string, ConversationData["messages"][number]> | undefined;
+    for (const reply of transcript.messages) {
+      const record = pending.get(reply.id);
+      if (!record || reply.role !== "assistant") continue;
+      pending.delete(reply.id);
+      const html = record.renderedHtml;
+      let replacement;
+      if (typeof html === "string" && html.trim() && html.length < MAX_HTML_BYTES) {
+        // Reuse the inert semantic parser. Never inject upstream HTML into the app.
+        const result = extractChatGPTConversationFromHtml(
+          '<div data-message-author-role="assistant">' + html + '</div>', { sourceUrl },
+        );
+        if (result.conversation?.messages.length === 1) replacement = result.conversation.messages[0];
+      }
+      if ((!replacement || failedReply(replacement.plainText)) && pageHtml) {
+        if (!rendered) {
+          const dom = extractChatGPTConversationFromHtml(pageHtml, { sourceUrl });
+          if (dom.diagnostics.skippedDuplicateIds) incompleteReply();
+          rendered = new Map(dom.conversation?.messages.map(m => [m.id, m]));
+        }
+        replacement = rendered.get(reply.id);
+      }
+      if (!replacement || replacement.role !== "assistant" || !replacement.plainText.trim()
+        || failedReply(replacement.plainText)) incompleteReply();
+      reply.blocks = replacement.blocks;
+      reply.plainText = replacement.plainText;
+    }
+    if (pending.size) incompleteReply();
+    transcript.stats = buildConversationStats(transcript.messages);
+    const checked = parseConversationData(transcript);
+    if (!checked.ok) incompleteReply();
+    imported.conversation = checked.data;
+  }
   return withSource(imported, sourceUrl);
 }
 
@@ -562,7 +624,7 @@ export function extractSharedConversation(html: string, sourceUrl: string): Impo
 
   const mobileIndex = scripts.findIndex(script => attr(script, "id") === "__WEB_MOBILE_DATA__");
   if (mobileIndex >= 0) {
-    return importMobilePayload(scriptSources[mobileIndex], sourceUrl);
+    return importMobilePayload(scriptSources[mobileIndex], sourceUrl, html);
   }
 
   const candidates: unknown[] = [];
@@ -592,6 +654,7 @@ export function extractSharedConversation(html: string, sourceUrl: string): Impo
 
   const fallback = extractChatGPTConversationFromHtml(html, { sourceUrl });
   if (fallback.conversation) {
+    if (fallback.conversation.messages.some(m => m.role === "assistant" && failedReply(m.plainText))) incompleteReply();
     const imported = { conversation: fallback.conversation, warnings: fallback.warnings };
     return applyCaptureDiagnostics(imported, readCaptureDiagnostics(doc));
   }
