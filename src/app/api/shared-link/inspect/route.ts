@@ -1,3 +1,4 @@
+import {windowLimit} from "../../../../lib/rate-limit";
 import { validateChatGPTShareLink } from "@/lib/security/shared-link";
 import { recoverPublicShare, retrieveSharedConversation, SharedImportError } from "@/lib/extractors/shared-link-import";
 import { getSharedLinkServerRetrievalMode } from "@/lib/extractors/shared-link-policy";
@@ -63,6 +64,7 @@ export async function POST(request: Request): Promise<Response> {
   return response;
 }
 
+const allowImport=windowLimit(30);
 async function inspect(request: Request): Promise<Response> {
   const contentType = request.headers.get("content-type")?.toLowerCase() ?? "";
   if (!contentType.startsWith("application/json")) {
@@ -106,6 +108,7 @@ async function inspect(request: Request): Promise<Response> {
         nextStep: "browser-capture",
       });
     }
+    if(!allowImport("imports"))return respond({...result, retrieval:"failed",conversionReady:false,code:"RATE_LIMITED",message:"Import capacity reached. Retry in a minute."},429);
     try {
       const fetchShare = () => retrieveSharedConversation(result.canonicalUrl);
       const imported = await fetchShare().catch(async error => {

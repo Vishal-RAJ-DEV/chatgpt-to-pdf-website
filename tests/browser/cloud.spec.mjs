@@ -77,6 +77,7 @@ test("signed-in Studio saves a real searchable PDF, reloads, downloads, and dele
       });
     if (path.endsWith("/logout")) return route.fulfill({ status: 204 });
     expect(request.headers().authorization).toBe("Bearer fixture-token");
+    if (path.endsWith("/pdf_library")) return route.fulfill({ json: [] });
     if (path.endsWith("/list/cobalt-pdfs")) {
       expect(request.postDataJSON().prefix).toBe(user.id);
       return route.fulfill({ json: object ? [object] : [] });
@@ -184,4 +185,110 @@ test("signed-in Studio saves a real searchable PDF, reloads, downloads, and dele
   page.once("dialog", (dialog) => dialog.accept());
   await remove.click();
   await expect(page.getByText("No saved PDFs yet")).toBeVisible();
+});
+
+test("private library edits, drag and drop, nested folders and bulk actions persist", async ({
+  page,
+  context,
+}) => {
+  test.skip(
+    process.env.NEXT_PUBLIC_SUPABASE_URL !== host,
+    "Requires isolated fixture build",
+  );
+  const { newObjectName } = await import("../../src/lib/cloud/file.ts");
+  let files = ["Lecture", "Tutorial", "Extra"].map((title) => ({
+    name: newObjectName(title, "Courses/Math"),
+    id: crypto.randomUUID(),
+    created_at: new Date().toISOString(),
+    metadata: { size: 5120 },
+  }));
+  let layout = null;
+  await context.route(host + "/**", async (route) => {
+    const req = route.request(),
+      path = new URL(req.url()).pathname;
+    if (path.endsWith("/settings"))
+      return route.fulfill({ json: { external: { google: false } } });
+    if (path.endsWith("/token"))
+      return route.fulfill({
+        json: {
+          user,
+          access_token: "fixture-token",
+          refresh_token: "fixture-refresh",
+          token_type: "bearer",
+          expires_in: 3600,
+        },
+      });
+    expect(req.headers().authorization).toBe("Bearer fixture-token");
+    if (path.endsWith("/list/cobalt-pdfs"))
+      return route.fulfill({ json: files });
+    if (path.endsWith("/pdf_library")) {
+      if (req.method() === "GET")
+        return route.fulfill({ json: layout ? [layout] : [] });
+      const body = req.postDataJSON();
+      if (!layout) expect(body.owner).toBe(user.id);
+      else
+        expect(new URL(req.url()).searchParams.get("version")).toBe(
+          "eq." + layout.version,
+        );
+      layout = { ...layout, ...body };
+      return route.fulfill({ json: layout });
+    }
+    if (req.method() === "DELETE") {
+      const prefixes = req.postDataJSON().prefixes;
+      const removed = files.filter((f) =>
+        prefixes.includes(user.id + "/" + f.name),
+      );
+      files = files.filter((f) => !removed.includes(f));
+      return route.fulfill({ json: removed });
+    }
+    return route.abort();
+  });
+  await page.goto("/features/cloud-storage");
+  await button(page, "Log in").first().click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Email").fill(user.email);
+  await dialog.getByLabel("Password", { exact: true }).fill("Test-only-123!");
+  await button(dialog, "Log in").click();
+  await button(page, "New folder").click();
+  await dialog.getByLabel("Folder path").fill("Archive");
+  await button(dialog, "Create folder").click();
+  const folder = (name) =>
+    page.locator("summary").filter({ hasText: new RegExp("^" + name + "$") });
+  await folder("Archive").click({ button: "right" });
+  await dialog.getByLabel("Folder path").fill("Saved");
+  await button(dialog, "Rename or move folder").click();
+  await expect(folder("Saved")).toBeVisible();
+  await button(page, "Tree").click();
+  const tree = page.getByRole("complementary", { name: "File explorer" });
+  await button(tree, "Lecture.pdf").click({ button: "right" });
+  await dialog.getByLabel("Filename").fill("Week 1");
+  await button(dialog, "Rename file").click();
+  await folder("Saved").evaluate((el) =>
+    el.scrollIntoView({ block: "center", behavior: "instant" }),
+  );
+  await button(tree, "Week 1.pdf").dragTo(folder("Saved"), { steps: 12 });
+  await expect(page.locator("article small")).toContainText("Saved");
+  await page.reload();
+  await expect(
+    page.locator("li").filter({ hasText: "Week 1.pdf" }),
+  ).toContainText("Saved");
+  await page.getByLabel("Select Tutorial.pdf").check();
+  await page.getByLabel("Select Extra.pdf").check();
+  await button(page, "Move selected (2)").click();
+  await dialog.getByLabel("Destination").selectOption("Saved");
+  await button(dialog, "Move here").click();
+  await expect(
+    page.locator("li").filter({ hasText: "Tutorial.pdf" }),
+  ).toContainText("Saved");
+  await page.setViewportSize({ width: 360, height: 780 });
+  await page.getByLabel(/Select all/).check();
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(360);
+  page.once("dialog", (d) => d.accept());
+  await button(page, "Delete selected (3)").click();
+  await expect(page.getByText("No matching files.")).toBeVisible();
+  await button(page, "Folders").click();
+  await expect(folder("Saved")).toBeVisible();
+  expect(files.length).toBe(0);
 });

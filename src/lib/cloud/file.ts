@@ -1,4 +1,4 @@
-// The Storage object is the only record. Encode the display title so paths stay
+// The Storage object carries the initial label. Encode the display title so paths stay
 // ASCII, including for Unicode titles. The random prefix avoids overwrites.
 export const bucket = "cobalt-pdfs";
 export const maxPdfBytes = 50 * 1024 * 1024;

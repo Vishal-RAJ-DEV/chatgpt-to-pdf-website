@@ -10,7 +10,7 @@ export const metadata: Metadata = {
   },
   description: siteConfig.description,
   applicationName: siteConfig.name,
-  robots: { index: false, follow: false },
+  robots: process.env.SITE_PUBLIC_URL ? { index: true, follow: true } : { index: false, follow: false },
   icons: { icon: "/favicon.svg" },
 };
 

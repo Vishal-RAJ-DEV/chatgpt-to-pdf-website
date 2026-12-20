@@ -1,3 +1,4 @@
+import { windowLimit } from "../rate-limit";
 import { gunzipSync } from "node:zlib";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { preparePrintPayload } from "@/lib/pdf/print-job";
@@ -48,6 +49,7 @@ export function createSaveHandler(
   clientFor: (token: string) => SupabaseClient,
   render = renderPdf,
 ) {
+  const allowSave = windowLimit(10);
   let running = 0;
   const active = new Set<string>();
   return async function save(request: Request) {
@@ -83,6 +85,8 @@ export function createSaveHandler(
         "Account verification is unavailable. Try again later.",
       );
     }
+    if (!allowSave(id))
+      return failure(429, "Save limit reached. Please retry in one minute.");
     if (active.has(id) || running >= 2)
       return failure(
         429,
@@ -127,7 +131,7 @@ export function createSaveHandler(
       if (error)
         return failure(
           502,
-          "Upload failed. Check the private PDF bucket and permissions, then retry.",
+          "Upload failed. Check storage limits and bucket permissions before retrying.",
         );
       return Response.json(
         { name, size: pdf.length, missing, diagrams },

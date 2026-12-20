@@ -40,3 +40,29 @@ jobs:
           path: |
             test-results/
             playwright-report/
+
+  container:
+    name: Container and Chromium smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build and exercise the production image locally
+        run: |
+          docker build -t cobalt-check .
+          docker run -d --init --name cobalt --shm-size=1g -e SHARED_LINK_SERVER_FETCH_ENABLED=true -p 127.0.0.1:3000:3000 cobalt-check
+          trap 'docker logs cobalt; docker rm -f cobalt' EXIT
+          curl --retry 12 --retry-connrefused --retry-delay 2 -fsS http://127.0.0.1:3000/api/health
+          curl -fsS http://127.0.0.1:3000/api/shared-link/inspect | grep enabled-by-configuration
+          docker exec -i cobalt node --input-type=module <<'JS'
+          import {chromium} from "playwright-core";
+          const browser=await chromium.launch();
+          try {
+            const page=await browser.newPage();
+            const response=await page.goto("http://127.0.0.1:3000/print");
+            if(!response.ok()) throw Error("No print page");
+            await page.setContent("<h1>PDF test</h1>");
+            const pdf=await page.pdf();
+            if(pdf.subarray(0,5).toString()!=="%PDF-") throw Error("Missing PDF");
+          } finally {await browser.close()}
+          JS

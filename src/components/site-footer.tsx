@@ -10,6 +10,7 @@ export function SiteFooter() {
       </span>
       <div>
         <Link href="/privacy">Privacy</Link>
+        <Link href="/terms">Terms</Link>
         <a href={siteConfig.websiteRepository}>GitHub</a>
         <Link prefetch={false} href="/api/health">API status</Link>
       </div>

@@ -28,7 +28,22 @@ export async function fetchImage(
     url.href.length > 4096
   )
     throw Error("Unsupported image URL");
-  const { address } = await lookup(url.hostname, { family: 4 });
+  if (
+    url.hostname === "images.openai.com" &&
+    process.env.NODE_USE_ENV_PROXY === "1" &&
+    process.env.HTTPS_PROXY
+  ) {
+    return fetchCdn(url, signal, charge);
+  }
+  const resolve = () => lookup(url.hostname, { family: 4 });
+  const { address } = await resolve().catch(
+    async (error: NodeJS.ErrnoException) => {
+      if (error.code !== "EAI_AGAIN") throw error;
+      await new Promise((done) => setTimeout(done, 250));
+      signal.throwIfAborted();
+      return resolve();
+    },
+  );
   if (!publicAddress(address)) throw Error("Invalid image host");
   signal.throwIfAborted();
   return new Promise((resolve, reject) => {
@@ -89,4 +104,46 @@ export async function fetchImage(
     );
     request.on("error", reject);
   });
+}
+
+// Only the fixed ChatGPT image CDN may use the host's managed HTTPS egress.
+// Never follow redirects or forward user headers through that transport.
+async function fetchCdn(
+  url: URL,
+  signal: AbortSignal,
+  charge: (bytes: number) => void,
+) {
+  const response = await fetch(url, {
+    signal,
+    redirect: "error",
+    credentials: "omit",
+    cache: "no-store",
+  });
+  const contentType =
+    response.headers.get("content-type")?.split(";")[0].trim().toLowerCase() ??
+    "";
+  if (
+    response.status !== 200 ||
+    !response.body ||
+    !/^image\/(png|jpeg|gif|webp|avif|bmp)$/.test(contentType)
+  ) {
+    await response.body?.cancel();
+    throw Error("Image unavailable");
+  }
+  const reader = response.body.getReader();
+  const chunks: Buffer[] = [];
+  let size = 0;
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      charge(value.length);
+      size += value.length;
+      if (size > 10 * 1024 * 1024) throw Error("Image too large");
+      chunks.push(Buffer.from(value));
+    }
+  } finally {
+    await reader.cancel().catch(() => {});
+  }
+  return { body: Buffer.concat(chunks), contentType };
 }

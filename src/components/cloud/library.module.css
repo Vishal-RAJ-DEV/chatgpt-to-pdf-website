@@ -169,3 +169,95 @@
     margin: 0;
   }
 }
+.operations {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+  margin: 1.2rem 0;
+}
+.operations span {
+  border: 1px dashed var(--rule);
+  padding: 0.65rem;
+  border-radius: 0.65rem;
+}
+.operations button,
+.modal button {
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  min-height: 44px;
+}
+.operations label,
+.modal label {
+  display: flex;
+  gap: 0.6rem;
+  align-items: center;
+}
+.library input[type="checkbox"] {
+  accent-color: var(--blue);
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+.library li[draggable="true"] {
+  cursor: grab;
+}
+.modal {
+  margin: auto;
+  width: min(92vw, 430px);
+  padding: 1.4rem;
+  background: var(--base);
+  color: inherit;
+  border: 1px solid var(--rule);
+  border-radius: 1.2rem;
+  overflow-wrap: anywhere;
+}
+.modal::backdrop {
+  background: #060d21aa;
+}
+.modal h2 {
+  font-size: 1.2rem;
+  font-weight: 650;
+}
+.modal form,
+.modal label {
+  display: grid;
+  gap: 0.6rem;
+  min-width: 0;
+  margin: 0.7rem 0;
+}
+.modal input,
+.modal select {
+  width: 100%;
+  min-width: 0;
+  border-radius: 0.5rem;
+  background: var(--surface);
+  color: inherit;
+  padding: 0.7rem;
+  border: 1px solid var(--rule);
+}
+.modal form button {
+  background: var(--blue);
+  color: white;
+}
+.library :focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: -2px;
+}
+.tree aside li button {
+  min-width: 0;
+}
+@media (max-width: 550px) {
+  .library li {
+    flex-wrap: wrap;
+  }
+  .library li div {
+    flex-basis: 70%;
+  }
+  .tree aside li button {
+    flex: 1;
+  }
+  .library details details {
+    margin-left: 0.35rem;
+  }
+}

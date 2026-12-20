@@ -1,6 +1,13 @@
 import { getClient } from "@/lib/auth/client";
 import type { PrintPayload } from "@/lib/pdf/print-job";
-import { bucket, fileLabel, folderPath, maxRequestBytes } from "./file";
+import type { Organization } from "./organization";
+import {
+  pdfName,
+  bucket,
+  fileLabel,
+  folderPath,
+  maxRequestBytes,
+} from "./file";
 
 async function account(id: string) {
   const client = await getClient();
@@ -108,4 +115,67 @@ export async function deletePdf(id: string, file: StoredPdf) {
   window.dispatchEvent(
     new CustomEvent("cobalt-file-deleted", { detail: file.name }),
   );
+}
+
+export async function loadLibrary(id: string, signal: AbortSignal) {
+  const client = await getClient();
+  const [files, layout] = await Promise.all([
+    listPdfs(id, signal),
+    client
+      .from("pdf_library")
+      .select("version,folders,labels")
+      .eq("owner", id)
+      .abortSignal(signal)
+      .maybeSingle(),
+  ]);
+  // Existing accounts can still download PDFs before the additive migration.
+  if (layout.error) return { files, folders: [] as string[], version: null };
+  const row = layout.data;
+  if (!row) return { files, folders: [] as string[], version: 0 };
+  const folders: string[] = row.folders.map((p: string) => folderPath(p));
+  for (const file of files) {
+    const label = row.labels[file.name];
+    if (label) {
+      file.title = pdfName(label.title);
+      file.folder = folderPath(label.folder);
+    }
+  }
+  return { files, folders, version: Number(row.version) };
+}
+
+export async function commitLibrary(
+  id: string,
+  version: number,
+  data: Organization,
+) {
+  await account(id);
+  const db = (await getClient()).from("pdf_library");
+  const record = { ...data, version: version + 1 };
+  const query =
+    version === 0
+      ? db.insert({ ...record, owner: id })
+      : db.update(record).eq("owner", id).eq("version", version);
+  const result = await query.select("version").single();
+  if (result.error || !result.data)
+    throw Error("Couldn’t save these changes. Refresh My Files and retry.");
+}
+
+export async function removeMany(id: string, files: StoredPdf[]) {
+  const { storage } = await account(id);
+  const { data, error } = await storage.remove(
+    files.map((f) => id + "/" + f.name),
+  );
+  if (error || !data)
+    throw Error("Couldn’t delete the selected files. Refresh and retry.");
+  for (const f of files)
+    if (
+      data.some(
+        (item) => item.name === f.name || item.name === id + "/" + f.name,
+      )
+    )
+      window.dispatchEvent(
+        new CustomEvent("cobalt-file-deleted", { detail: f.name }),
+      );
+  if (data.length !== files.length)
+    throw Error("Some files were not removed. Refresh before retrying.");
 }
