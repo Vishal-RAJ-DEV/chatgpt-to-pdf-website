@@ -52,7 +52,7 @@ jobs:
           docker build -t cobalt-check .
           docker run -d --init --name cobalt --shm-size=1g -e SHARED_LINK_SERVER_FETCH_ENABLED=true -p 127.0.0.1:3000:3000 cobalt-check
           trap 'docker logs cobalt; docker rm -f cobalt' EXIT
-          curl --retry 12 --retry-connrefused --retry-delay 2 -fsS http://127.0.0.1:3000/api/health
+          curl --retry 12 --retry-all-errors --retry-delay 2 --max-time 5 -fsS http://127.0.0.1:3000/api/health
           curl -fsS http://127.0.0.1:3000/api/shared-link/inspect | grep enabled-by-configuration
           docker exec -i cobalt node --input-type=module <<'JS'
           import {chromium} from "playwright-core";
