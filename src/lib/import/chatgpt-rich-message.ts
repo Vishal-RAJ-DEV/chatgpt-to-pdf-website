@@ -393,38 +393,113 @@ export function parseChatGPTRichMessage(source: string, metadataValue: unknown) 
     if(!blocks.length&&source.trim())throw Error("No readable UI content was recovered.");
     return {blocks,plainText:semanticBlocksToPlainText(blocks),warnings};
   } catch {
-    const fallback = str(model.fallbackMarkdown);
-    const result = parseRichMarkdown(fallback.trim() && fallback.length <= 1_000_000
-      ? cleanFallback(fallback) : source);
-    result.warnings.push("An unsupported interactive component was converted to text.");
-    // Some text alternatives contain only captions. Recover the resolved
-    // illustrations as an appendix to this reply if their anchors were lost.
-    const existing = new Set<string>();
-    const collect = (blocks: ContentBlock[]) => {
-      for (const block of blocks) {
-        if (block.type === "image" && block.src) existing.add(block.src);
-        if ("blocks" in block) collect(block.blocks);
-        if ("items" in block) block.items.forEach(item => collect(item.blocks));
-      }
-    };
-    collect(result.blocks);
-    const results = obj(obj(obj(model.appData).opGenui).componentResults);
-    for (const entry of Object.values(results)) {
-      const state = obj(obj(entry).state);
-      if (!Array.isArray(state.images)) continue;
-      for (const image of state.images) {
-        const doc = parseHtmlTree(imageFigure(obj(image), state, {}));
-        const figure = descendants(doc, node => tag(node) === "figure")[0];
-        if (!figure) continue;
-        for (const block of parseSemanticBlocks([figure], {messages: result.warnings})) {
-          if (block.type === "image" && block.src && !existing.has(block.src)) {
-            existing.add(block.src);
-            result.blocks.push(block);
-          }
-        }
-      }
-    }
-    result.plainText = semanticBlocksToPlainText(result.blocks);
-    return result;
+    return fallbackWithImages(source, metadata, model);
   }
+}
+
+function resolvedImages(state: Obj, warnings: string[]): ContentBlock[] {
+  const blocks: ContentBlock[] = [];
+  if (!Array.isArray(state.images)) return blocks;
+  for (const image of state.images) {
+    const doc = parseHtmlTree(imageFigure(obj(image), state, {}));
+    const figure = descendants(doc, node => tag(node) === "figure")[0];
+    if (figure) blocks.push(...parseSemanticBlocks([figure], { messages: warnings }));
+  }
+  return blocks;
+}
+
+// The fallback Markdown keeps image groups in reading order. The lookup
+// table is keyed by resolution ID and its insertion order is unrelated.
+function fallbackWithImages(source: string, metadata: Obj, model: Obj) {
+  const fallback = str(model.fallbackMarkdown);
+  const markdown = fallback.trim() && fallback.length <= 1_000_000 ? fallback : "";
+  const results = obj(obj(obj(model.appData).opGenui).componentResults);
+  const components = (Array.isArray(metadata.genui_components) ? metadata.genui_components : [])
+    .map(obj).filter(c => c.type === "async_image" && Number.isInteger(c.start_index)
+      && Number.isInteger(c.end_index) && Number(c.start_index) >= 0
+      && Number(c.end_index) > Number(c.start_index) && Number(c.end_index) <= source.length)
+    .sort((a,b) => Number(a.start_index) - Number(b.start_index));
+
+  // Keep one Markdown parse so lists, code fences and references survive.
+  // Only substitute standalone markers, never arbitrary user-supplied HTML.
+  const anchors = new Map<string, Obj>();
+  const marker = "chatpdf-image-";
+  const groups = /^[ \t]*image_group([^\r\n]+)[ \t]*$/gm;
+  // Queue repeated queries in source order. A missing marker must not
+  // shift every subsequent image to the preceding section.
+  const byKey = new Map<string, Obj[]>();
+  for (const component of components.reverse()) {
+    const original = source.slice(Number(component.start_index), Number(component.end_index));
+    const key = /^<AsyncImage\s[^>]*?\b(?:query|ref)="([^"]+)"/.exec(original)?.[1];
+    if (!key) continue;
+    const queue = byKey.get(key) ?? [];
+    queue.push(component);
+    byKey.set(key, queue);
+  }
+  const marked = byKey.size && !markdown.includes(marker)
+    ? markdown.replace(groups, (_match, json: string) => {
+        let group: Obj;
+        try { group = obj(JSON.parse(json)); } catch { return ""; }
+        const keys = group.query ?? group.image_refs;
+        if (!Array.isArray(keys)) return "";
+        const component = byKey.get(str(keys[0]))?.pop();
+        if (!component || !Object.hasOwn(results, str(component.component_resolution_id))) return "";
+        const token = marker + anchors.size + "";
+        anchors.set(token, component);
+        return "\n\n" + token + "\n\n";
+      }) : markdown;
+  let result = parseRichMarkdown(markdown ? cleanFallback(marked) : source);
+  const anchor = (block?: ContentBlock) => {
+    if (block?.type !== "paragraph" || block.children.length !== 1) return;
+    const child = block.children[0];
+    return child.type === "text" ? anchors.get(child.text) : undefined;
+  };
+  // A Markdown fence or nested list may have swallowed a placeholder.
+  // Never expose internal markers as printable text.
+  if (anchors.size && result.blocks.filter(anchor).length !== anchors.size) {
+    anchors.clear();
+    result = parseRichMarkdown(cleanFallback(markdown));
+  }
+  result.warnings.push("An unsupported interactive component was converted to text.");
+
+  const existing = new Set<string>();
+  const collect = (blocks: ContentBlock[]) => {
+    for (const block of blocks) {
+      if (block.type === "image" && block.src) existing.add(block.src);
+      if ("blocks" in block) collect(block.blocks);
+      if ("items" in block) block.items.forEach(item => collect(item.blocks));
+    }
+  };
+  collect(result.blocks);
+  const used = new Set<string>();
+  const imagesFor = (id: string) => {
+    used.add(id);
+    return resolvedImages(obj(obj(results[id]).state), result.warnings).filter(block => {
+      if (block.type !== "image" || !block.src || existing.has(block.src)) return false;
+      existing.add(block.src);
+      return true;
+    });
+  };
+  const blocks: ContentBlock[] = [];
+  for (let i = 0; i < result.blocks.length; i++) {
+    const first = anchor(result.blocks[i]);
+    if (!first) { blocks.push(result.blocks[i]); continue; }
+    const images = imagesFor(str(first.component_resolution_id));
+    const second = anchor(result.blocks[i + 2]);
+    // The text version flattens two captioned grid cells. Rebuild the pair
+    // only when the original message confirms both cells of a two-column grid.
+    if (second && result.blocks[i + 1]?.type === "paragraph" && result.blocks[i + 3]?.type === "paragraph"
+      && /<grid\s+columns=\{2\}[^>]*>\s*<grid-item>\s*$/.test(source.slice(Math.max(0, Number(first.start_index)-180), Number(first.start_index)))
+      && /<\/grid-item>\s*<grid-item>\s*$/.test(source.slice(Number(first.end_index), Number(second.start_index)))) {
+      const right = imagesFor(str(second.component_resolution_id));
+      blocks.push({ type: "layout", columns: 2, card: false, blocks: [
+        { type: "layout", columns: 1, card: false, blocks: [...images, result.blocks[i+1]] },
+        { type: "layout", columns: 1, card: false, blocks: [...right, result.blocks[i+3]] },
+      ] });
+      i += 3;
+    } else blocks.push(...images);
+  }
+  // Preserve the previous recovery behavior only for genuinely unplaced images.
+  for (const id of Object.keys(results)) if (!used.has(id)) blocks.push(...imagesFor(id));
+  return { blocks, plainText: semanticBlocksToPlainText(blocks), warnings: result.warnings };
 }
