@@ -1,0 +1,19 @@
+# One Docker service. The source follows the branch selected in the Blueprint.
+services:
+  - type: web
+    name: cobalt-chat-to-pdf
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    plan: free
+    region: singapore
+    autoDeployTrigger: "off"
+    healthCheckPath: /api/health
+    envVars:
+      - key: NEXT_PUBLIC_SUPABASE_URL
+        sync: false
+      - key: NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+        sync: false
+      # Set false unless authorized for automatic retrieval.
+      - key: SHARED_LINK_SERVER_FETCH_ENABLED
+        sync: false
