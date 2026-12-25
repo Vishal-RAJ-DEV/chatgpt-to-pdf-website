@@ -7,8 +7,8 @@ Print preview and local Save as PDF work without an account. Signing in or closi
 1. Configure [authentication](authentication.md) using the Supabase project URL and publishable key. Rebuild after changing these values. No service key is needed.
 2. Run [202612180001_private_pdfs.sql](../supabase/migrations/202612180001_private_pdfs.sql) once in that project's SQL editor. It creates a private PDF bucket and user-scoped policies. Keep the bucket private.
 3. Run [the organization migration](../supabase/migrations/202612200001_pdf_library.sql) for folder editing and account quotas.
-4. Install packages with `npm ci`. On a local server install Chrome, Edge or Playwright Chromium. Set `CLOUD_PDF_CHROMIUM_PATH` only for a nonstandard executable. Vercel builds include serverless Chromium.
-5. Start the production build with `npm run build` and `npm run start`. The renderer uses the configured port on loopback or the Vercel deployment URL. If deployment protection or a custom port prevents access, set `CLOUD_PDF_ORIGIN` to the trusted origin of this same deployment. The renderer needs direct access to /print and static assets without redirects. Never point it at another site.
+4. Install packages with `npm ci`. On a local server install Chrome, Edge or Playwright Chromium. Set `CLOUD_PDF_CHROMIUM_PATH` only for a nonstandard executable. The Docker image includes Playwright Chromium.
+5. Start the production build with `npm run build` and `npm run start`. The renderer uses the configured port on loopback. If deployment protection or a custom port prevents access, set `CLOUD_PDF_ORIGIN` to the trusted origin of this same deployment. The renderer needs direct access to /print and static assets without redirects. Never point it at another site.
 
 ## Privacy and limits
 

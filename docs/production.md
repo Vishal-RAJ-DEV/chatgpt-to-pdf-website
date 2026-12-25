@@ -8,19 +8,24 @@ Use a Docker host that permits user-initiated public share retrieval and Chromiu
 2. Configure [Supabase Auth](authentication.md), including the exact HTTPS callback URL for your hostname, Google and production SMTP. Use the public project URL and publishable key only. Keep private credentials out of Docker build arguments.
 3. Verify with two test accounts. Save a PDF as A, rename it, move it and reload on a second device. Confirm account B cannot list, download or remove A's file. Delete only the test files.
 
-## Deploy the full project to Render
+## Deploy on Oracle Cloud
 
-Use **New → Blueprint** in the Render dashboard. Connect the website repository, choose the branch containing `render.yaml` (currently `feat/cobalt-studio`) and review the proposed single Docker web service. No separate backend, static export or start command is needed. The template uses Singapore and the free plan for initial evaluation. A web service has a public address, so keep sensitive test data out of it. Free instances can sleep and may lack memory for simultaneous Chromium jobs. Measure real usage before choosing production capacity.
+Use a Linux VM with Docker Engine and Compose v2 supporting --wait. Choose an ARM64 A1 or x86-64 host with room for the Next.js build and Chromium. CI checks both architectures using synthetic data. No deployment is performed by CI.
 
-Supply the three values when prompted. Render passes public build arguments into the Dockerfile.
+1. Point the domain at the VM's public IP. Only publish an AAAA record if IPv6 works. Allow inbound TCP 80 and 443 in the cloud network and host firewall. Restrict SSH to trusted addresses. Leave 3000 private. Apply the network controls below before opening access.
+2. Check out the reviewed commit on the host. From the repository root, create a private Compose environment file once with `umask 077 && cp -n .env.example .env`. Preserve an existing file. Set SITE_ADDRESS to the bare hostname, for example studio.example.org. Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY. Leave SITE_PUBLIC_URL blank until launch. Use the [auth redirect settings](authentication.md).
+3. Keep SHARED_LINK_SERVER_FETCH_ENABLED=false unless both source and host authorize automated retrieval. A VM alone does not guarantee access. Leave split-origin and Chromium overrides blank. Compose forwards only the variables listed in compose.yaml.
+4. Build each revision with its own tag. Record the tag and keep the matching environment settings for rollback.
 
-| Variable | Value |
-| --- | --- |
-| NEXT_PUBLIC_SUPABASE_URL | Your Supabase project URL |
-| NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY | The browser-safe publishable key, never a service-role key |
-| SHARED_LINK_SERVER_FETCH_ENABLED | Use `false` by default. Only use `true` with permission for automated retrieval from both the source and host. |
+```sh
+export COBALT_TAG="$(git rev-parse --short=12 HEAD)"
+docker compose config --quiet &&
+docker compose build app &&
+docker compose up -d --no-build --wait --wait-timeout 150 &&
+sh scripts/oci-status.sh
+```
 
-Leave split-origin, Chromium path, PORT and CLOUD_PDF_ORIGIN overrides unset. The service uses the host port, bundled Chromium and loopback for server printing. Keep SITE_PUBLIC_URL unset for evaluation. Set the Supabase Site URL to the final HTTPS origin, add the exact `https://YOUR-HOST/auth/callback` redirect and keep the Google OAuth client callback pointing at Supabase. Rebuild after any public build variable changes. Automatic code deploys are off. Deploy reviewed revisions manually.
+Caddy obtains and renews certificates for the hostname. Preserve its named volumes. Check the external HTTPS endpoint with `curl -fsS https://YOUR-HOST/api/health`. Monitor that URL independently. Docker restarts exited services unless stopped manually. A failing health check alone does not trigger restart. Inspect `docker compose logs --tail 100` and disk space on failure. Rebuild after changes to public variables.
 
 From the repository root, verify the deployed URL with synthetic data. Replace the example origin and choose the expected mode (`disabled` or `enabled`).
 
@@ -51,6 +56,6 @@ On a direct network ensure public DNS and HTTPS work. On a network requiring a m
 
 ## Release gate
 
-Test a short and a long public share, a PDF with images, a diagram and an assistant-only export. Compare the downloaded cloud PDF against the preview. Check guest, email, Google login and recovery flows. Verify nested folders, keyboard controls, moves, bulk deletion and isolation. Test at expected concurrency before opening access. To publish the sitemap, rebuild with --build-arg SITE_PUBLIC_URL=https://your-domain.example using your actual hostname. Review terms, retention and privacy with the site operator before launch.
+Test a short and a long public share, a PDF with images, a diagram and an assistant-only export. Compare the downloaded cloud PDF against the preview. Check guest, email, Google login and recovery flows. Verify nested folders, keyboard controls, moves, bulk deletion and isolation. Test at expected concurrency before opening access. To publish the sitemap, set SITE_PUBLIC_URL=https://your-domain.example in .env and rebuild using your actual hostname. Review terms, retention and privacy with the site operator before launch.
 
-Keep the prior image tag for rollback. To revert, switch traffic to that image and leave the additive migration in place. Older versions show original object labels. Do not delete the bucket or overwrite stored objects.
+Keep the prior image tag for rollback. To revert, restore the previous checkout and environment, set COBALT_TAG to the saved tag and run `docker compose up -d --no-build --wait`. Repeat the checks and leave the additive migration in place. Older versions show original object labels. Do not delete the bucket or overwrite stored objects.

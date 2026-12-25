@@ -16,12 +16,12 @@ Guest conversion, local imports and PDF export work without an account. Guests s
 2. Under Authentication → URL Configuration, set Site URL to the deployed site origin. Add exact redirect URLs for each environment you use.
 
    - `http://localhost:3000/auth/callback`
-   - `https://gpttopdf.vercel.app/auth/callback` if using the original production domain
+   - `https://YOUR-HOST/auth/callback` using the actual production hostname
    - The exact HTTPS callback for the branch deployment when testing a preview
 
 3. Enable the Email provider, email confirmations and signups. Set the password minimum to at least eight characters. Use the default confirmation and recovery templates with the Supabase confirmation URL. The built-in mail service limits recipients to project team members. Configure custom SMTP before inviting other users.
 4. For Google, configure a Web application OAuth client in Google Cloud. Use the Supabase Google provider’s callback URL as the authorized redirect URI, typically `https://YOUR-PROJECT-REF.supabase.co/auth/v1/callback`. Configure the site origins and consent screen, and add test users if applicable. Enable Google in Supabase and save the client ID and secret there.
-5. Add the same two public variables to the intended Vercel environment. Restart local development with `npm run dev` or rebuild with `npm run build` followed by `npm run start`. Vercel needs a fresh deployment after variable changes.
+5. Set the same two public variables in the VM’s Compose `.env` and rebuild the image following the [deployment guide](production.md). For local changes, restart `npm run dev` or rebuild before `npm run start`.
 
 ## Verify
 

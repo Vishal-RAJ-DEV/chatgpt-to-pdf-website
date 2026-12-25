@@ -16,12 +16,14 @@ const withMedia = () => importPastedContent(
  + '<img src="data:image/png;base64,aGVsbG8=" alt="Embedded raster" width="120" height="80">'
  + '</section></article>',"html").conversation;
 
-test("Vercel configuration uses Next.js and leaves defaults intact",()=>{
- const config=JSON.parse(read("vercel.json"));
- assert.equal(config.framework,"nextjs");
- assert.equal(config.buildCommand,undefined);
- assert.equal(config.outputDirectory,undefined);
- assert.equal(config.installCommand,undefined);
+test("only the reverse proxy publishes ports and retrieval defaults to off",()=>{
+ const compose=read("compose.yaml");
+ const app=compose.split("  caddy:")[0];
+ assert.doesNotMatch(app,/\bports:/);
+ assert.ok(app.includes("${SHARED_LINK_SERVER_FETCH_ENABLED:-false}"));
+ assert.match(compose,/condition: service_healthy/);
+ assert.match(read("Caddyfile"),/reverse_proxy app:3000/);
+ assert.match(read("Dockerfile"),/USER node/);
  assert.equal(JSON.parse(read("package.json")).scripts.build,"next build");
  assert.match(read("next.config.ts"),/no-store/);
 });
@@ -64,6 +66,6 @@ test("privacy text, noindex and response protections remain visible for controll
  assert.match(read("src/components/pdf-export-controls.tsx"),/browser contacts image hosts/);
  assert.match(read("src/components/import-studio.tsx"),/2_000_000/);
  assert.match(read("src/components/shared-link-lab.tsx"),/8_000_000/);
- assert.match(read("docs/VERCEL_RELEASE.md"),/No deployment is performed/);
+ assert.match(read("docs/production.md"),/No deployment is performed/);
  assert.match(read(".gitignore"),/\.env\*/);
 });

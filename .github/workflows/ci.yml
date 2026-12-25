@@ -42,21 +42,39 @@ jobs:
             playwright-report/
 
   container:
-    name: Container and Chromium smoke test
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+    name: Docker, Caddy and Chromium (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: https://cobalt-test.supabase.co
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_test_fixture
+      SITE_ADDRESS: http://localhost
+      HTTP_BIND: 127.0.0.1:8080
+      HTTPS_BIND: 127.0.0.1:8443
     steps:
       - uses: actions/checkout@v5
-      - name: Build and exercise the production image locally
+      - name: Build and start the production stack
         run: |
-          docker build --build-arg NEXT_PUBLIC_SUPABASE_URL=https://cobalt-test.supabase.co --build-arg NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_test_fixture -t cobalt-check .
-          docker run -d --init --name cobalt --shm-size=1g -e SHARED_LINK_SERVER_FETCH_ENABLED=true -e PORT=10000 -p 127.0.0.1:3000:10000 cobalt-check
-          trap 'docker logs cobalt; docker rm -f cobalt' EXIT
-          curl --retry 12 --retry-all-errors --retry-delay 2 --max-time 5 -fsS http://127.0.0.1:3000/api/health
-          docker exec -i cobalt node --input-type=module - http://127.0.0.1:10000 enabled < scripts/check-deployment.mjs
-      - name: Verify Vercel mode with synthetic text and no external share
+          docker compose config --quiet
+          docker compose up -d --build --wait --wait-timeout 150
+          sh scripts/oci-status.sh
+          docker compose exec -T app node -e "require('node:assert').equal(process.arch, '${{ matrix.arch }}')"
+          curl --retry 12 --retry-all-errors --retry-delay 2 --max-time 5 -fsS http://localhost:8080/api/health
+      - name: Verify default settings and generate a PDF
+        run: docker compose exec -T app node --input-type=module - http://127.0.0.1:3000 disabled < scripts/check-deployment.mjs
+      - name: Verify opt-in configuration with synthetic input only
         run: |
-          docker run -d --init --name vercel-check --shm-size=1g -e VERCEL=1 -e PORT=3000 -p 127.0.0.1:3101:3000 cobalt-check
-          trap 'docker logs vercel-check; docker rm -f vercel-check' EXIT
-          curl --retry 12 --retry-all-errors --retry-delay 2 --max-time 5 -fsS http://127.0.0.1:3101/api/health
-          docker exec -i vercel-check node --input-type=module - http://127.0.0.1:3000 vercel < scripts/check-deployment.mjs
+          SHARED_LINK_SERVER_FETCH_ENABLED=true docker compose up -d --no-build --wait --wait-timeout 150 app
+          docker compose exec -T app node --input-type=module - http://127.0.0.1:3000 enabled < scripts/check-deployment.mjs
+      - if: failure()
+        run: docker compose logs --tail 100
+      - if: always()
+        run: docker compose down
