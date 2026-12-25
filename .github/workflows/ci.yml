@@ -54,3 +54,9 @@ jobs:
           trap 'docker logs cobalt; docker rm -f cobalt' EXIT
           curl --retry 12 --retry-all-errors --retry-delay 2 --max-time 5 -fsS http://127.0.0.1:3000/api/health
           docker exec -i cobalt node --input-type=module - http://127.0.0.1:10000 enabled < scripts/check-deployment.mjs
+      - name: Verify Vercel mode with synthetic text and no external share
+        run: |
+          docker run -d --init --name vercel-check --shm-size=1g -e VERCEL=1 -e PORT=3000 -p 127.0.0.1:3101:3000 cobalt-check
+          trap 'docker logs vercel-check; docker rm -f vercel-check' EXIT
+          curl --retry 12 --retry-all-errors --retry-delay 2 --max-time 5 -fsS http://127.0.0.1:3101/api/health
+          docker exec -i vercel-check node --input-type=module - http://127.0.0.1:3000 vercel < scripts/check-deployment.mjs

@@ -4,8 +4,13 @@ import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 
 const [base, mode] = process.argv.slice(2);
-assert.ok(base && ["enabled", "disabled"].includes(mode),
-  "Usage: node scripts/check-deployment.mjs <origin> enabled|disabled");
+const modes = {
+  enabled: "enabled-by-configuration",
+  disabled: "disabled-by-default",
+  vercel: "blocked-by-vercel-policy",
+};
+assert.ok(base && Object.hasOwn(modes, mode),
+  "Usage: node scripts/check-deployment.mjs <origin> enabled|disabled|vercel");
 const url = new URL(base);
 assert.ok(url.protocol === "https:" ||
   (url.protocol === "http:" && ["localhost", "127.0.0.1"].includes(url.hostname)));
@@ -23,8 +28,7 @@ async function check(path) {
 
 assert.equal((await check("/api/health")).status, "ok");
 const service = await check("/api/shared-link/inspect");
-assert.equal(service.retrieval, mode === "enabled" ?
-  "enabled-by-configuration" : "disabled-by-default",
+assert.equal(service.retrieval, modes[mode],
   "Unexpected share retrieval mode: " + service.retrieval);
 console.log("Healthy. Share retrieval:", service.retrieval);
 

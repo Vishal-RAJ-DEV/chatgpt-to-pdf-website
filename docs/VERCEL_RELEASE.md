@@ -1,4 +1,4 @@
-# Vercel release checklist — Chunk 12
+# Vercel release checklist
 
 ## Current status
 
@@ -15,6 +15,14 @@
 7. Install command: use `npm ci` with the committed lockfile.
 8. Node runtime: choose compatible **Node.js 22** in the project settings where available. The package requires Node 22.12 or newer.
 9. No API keys or environment variables are required for core local file importing and browser printing. **Never** add ChatGPT session cookies or user conversation text to Vercel environment variables.
+
+## Same-origin Vercel configuration
+
+- Use `feat/cobalt-studio` for review. Verify the deployed commit before testing. Do not point production at the old homepage by accident.
+- Add `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` to the appropriate Preview and Production environments before building. Register each exact HTTPS callback ending in `/auth/callback` in Supabase. Never deploy the service-role key.
+- Set `SHARED_LINK_SERVER_FETCH_ENABLED=false`. Leave `NEXT_PUBLIC_SHARED_LINK_IMPORT_ORIGIN` and `SHARED_LINK_FRONTEND_ORIGIN` unset. The local inspection route validates link syntax only. A pasted URL alone cannot import a transcript on this deployment.
+- Leave both Chromium path overrides unset. For cloud saving make sure the renderer can reach the same deployment's `/print` and static assets. If the deployment URL requires interactive authentication, verify the renderer separately before release. Never send account tokens to the print route.
+- Leave `SITE_PUBLIC_URL` unset until indexing is intended. Rebuild after changes to public variables.
 
 ## Privacy and release gate
 
@@ -36,10 +44,15 @@
 ## Validation commands
 
 ```bash
-npm install
+npm ci
 npm run check
 npm run test:browser
+# Replace the URL with your accessible deployment origin.
+npx playwright install chromium
+node scripts/check-deployment.mjs https://your-project.vercel.app vercel
 ```
+
+The Vercel check requires the explicit blocked retrieval mode and generates a PDF from synthetic pasted text. It does not certify link-only imports, authenticated saves or access to a protected preview. Test a signed-in cloud save and download separately.
 
 The GitHub Actions quality gate exercises tests, TypeScript, ESLint, Next.js production build and Chromium/PDF regressions. It does not create a Vercel deployment, provision a project, or verify an actual Vercel hostname.
 
