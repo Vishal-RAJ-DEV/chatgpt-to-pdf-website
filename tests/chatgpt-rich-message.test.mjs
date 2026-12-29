@@ -79,3 +79,53 @@ test("image-only generated replies remain in order, and replaced progress preamb
  assert.doesNotMatch(JSON.stringify(result.conversation),/Working|file_private/);
  assert.ok(result.warnings.some(w=>/generated image/.test(w)));
 });
+
+const alpha = '<AsyncImage query="Alpha"/>';
+const beta = '<AsyncImage ref="turn2image1"/>';
+const alphaGroup = 'image_group{"query":["Alpha"]}';
+const betaGroup = 'image_group{"image_refs":["turn2image1"]}';
+
+function imageFallback(source, fallbackMarkdown) {
+  const result = name => ({ state: { images: [{ content_url: `https://example.com/${name}.png` }] } });
+  const meta = metadata("(A,B)", {
+    fallbackMarkdown,
+    appData: { opGenui: { componentResults: { b: result("beta"), a: result("alpha") } } },
+  });
+  meta.genui_components = [[beta, "b"], [alpha, "a"]].map(([tag, id]) => ({
+    type: "async_image", component_resolution_id: id,
+    start_index: source.indexOf(tag), end_index: source.indexOf(tag) + tag.length,
+  }));
+  return parseChatGPTRichMessage(source, meta);
+}
+
+test("unsupported rich expressions retain query and reference images at their Markdown anchors", () => {
+  const { blocks } = imageFallback(alpha + beta, `# Intro\n\n${alphaGroup}\n\nExplanation\n\n${betaGroup}\n\nConclusion`);
+  assert.deepEqual(blocks.map(b => b.type), ["heading", "image", "paragraph", "image", "paragraph"]);
+  assert.equal(blocks[1].src, "https://example.com/alpha.png");
+  assert.equal(blocks[3].src, "https://example.com/beta.png");
+});
+
+test("fallback preserves paired grid images and their individual captions", () => {
+  const source = `<grid columns={2}><grid-item>${alpha}Left</grid-item><grid-item>${beta}Right</grid-item></grid>`;
+  const { blocks } = imageFallback(source, `${alphaGroup}\n\n**Left**\n\n${betaGroup}\n\n**Right**\n\nEnd`);
+  assert.equal(blocks[0].columns, 2);
+  const [left, right] = blocks[0].blocks;
+  assert.equal(left.blocks[0].src, "https://example.com/alpha.png");
+  assert.match(JSON.stringify(left.blocks[1]), /Left/);
+  assert.equal(right.blocks[0].src, "https://example.com/beta.png");
+  assert.match(JSON.stringify(right.blocks[1]), /Right/);
+  assert.equal(blocks[1].type, "paragraph");
+});
+
+test("a missing group does not shift later images or discard unmatched ones", () => {
+  const { blocks } = imageFallback(alpha + beta, `Intro\n\n${betaGroup}\n\nEnd`);
+  assert.deepEqual(blocks.map(b => b.type), ["paragraph", "image", "paragraph", "image"]);
+  assert.equal(blocks[1].src, "https://example.com/beta.png");
+  assert.equal(blocks[3].src, "https://example.com/alpha.png");
+});
+
+test("fenced groups never leak placement tokens into the PDF", () => {
+  const result = imageFallback(alpha + beta, `~~~\n${alphaGroup}\n~~~\n\nEnd`);
+  assert.doesNotMatch(JSON.stringify(result), /chatpdf-image|image_group/);
+  assert.equal(result.blocks.filter(b => b.type === "image").length, 2);
+});

@@ -1,5 +1,6 @@
+import {windowLimit} from "../../../../lib/rate-limit";
 import { validateChatGPTShareLink } from "@/lib/security/shared-link";
-import { retrieveSharedConversation, SharedImportError } from "@/lib/extractors/shared-link-import";
+import { recoverPublicShare, retrieveSharedConversation, SharedImportError } from "@/lib/extractors/shared-link-import";
 import { getSharedLinkServerRetrievalMode } from "@/lib/extractors/shared-link-policy";
 
 import { importOrigin } from "@/lib/security/import-origin";
@@ -63,6 +64,7 @@ export async function POST(request: Request): Promise<Response> {
   return response;
 }
 
+const allowImport=windowLimit(30);
 async function inspect(request: Request): Promise<Response> {
   const contentType = request.headers.get("content-type")?.toLowerCase() ?? "";
   if (!contentType.startsWith("application/json")) {
@@ -106,6 +108,7 @@ async function inspect(request: Request): Promise<Response> {
         nextStep: "browser-capture",
       });
     }
+    if(!allowImport("imports"))return respond({...result, retrieval:"failed",conversionReady:false,code:"RATE_LIMITED",message:"Import capacity reached. Retry in a minute."},429);
     try {
       const fetchShare = () => retrieveSharedConversation(result.canonicalUrl);
       const imported = await fetchShare().catch(async error => {
@@ -113,10 +116,10 @@ async function inspect(request: Request): Promise<Response> {
         await new Promise(resolve => setTimeout(resolve, 1200));
         return fetchShare();
       }).catch(async error => {
-        if (!(error instanceof SharedImportError) || !["SHARE_PREVIEW_ONLY", "UPSTREAM_TIMEOUT", "SHARE_TOO_LARGE"].includes(error.code)) throw error;
+        if (!(error instanceof SharedImportError) || !["SHARE_PREVIEW_ONLY", "UPSTREAM_TIMEOUT", "SHARE_TOO_LARGE", "INCOMPLETE_SHARE"].includes(error.code)) throw error;
         const { importBrowserShare } = await import("@/lib/extractors/share-browser");
         return importBrowserShare(result.canonicalUrl);
-      });
+      }).catch(error => recoverPublicShare(result.canonicalUrl, error));
       return respond({ ...result, ...imported, retrieval: "complete", conversionReady: true,
         message: "Conversation imported. Review the messages and save your PDF below." });
     } catch (error) {

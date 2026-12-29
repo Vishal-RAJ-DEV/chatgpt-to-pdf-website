@@ -12,6 +12,10 @@ jobs:
     name: Test, typecheck, lint, build
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # Synthetic project intercepted by Playwright. Never use live credentials in CI.
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: https://cobalt-test.supabase.co
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_test_fixture
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -36,3 +40,41 @@ jobs:
           path: |
             test-results/
             playwright-report/
+
+  container:
+    name: Docker, Caddy and Chromium (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: https://cobalt-test.supabase.co
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_test_fixture
+      SITE_ADDRESS: http://localhost
+      HTTP_BIND: 127.0.0.1:8080
+      HTTPS_BIND: 127.0.0.1:8443
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build and start the production stack
+        run: |
+          docker compose config --quiet
+          docker compose up -d --build --wait --wait-timeout 150
+          sh scripts/oci-status.sh
+          docker compose exec -T app node -e "require('node:assert').equal(process.arch, '${{ matrix.arch }}')"
+          curl --retry 12 --retry-all-errors --retry-delay 2 --max-time 5 -fsS http://localhost:8080/api/health
+      - name: Verify default settings and generate a PDF
+        run: docker compose exec -T app node --input-type=module - http://127.0.0.1:3000 disabled < scripts/check-deployment.mjs
+      - name: Verify opt-in configuration with synthetic input only
+        run: |
+          SHARED_LINK_SERVER_FETCH_ENABLED=true docker compose up -d --no-build --wait --wait-timeout 150 app
+          docker compose exec -T app node --input-type=module - http://127.0.0.1:3000 enabled < scripts/check-deployment.mjs
+      - if: failure()
+        run: docker compose logs --tail 100
+      - if: always()
+        run: docker compose down

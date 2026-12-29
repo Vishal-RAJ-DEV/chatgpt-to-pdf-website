@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { extractSharedConversation, retrieveSharedConversation } from "../src/lib/extractors/shared-link-import.ts";
+import { extractSharedConversation, recoverPublicShare, retrieveSharedConversation, SharedImportError } from "../src/lib/extractors/shared-link-import.ts";
 import { POST } from "../src/app/api/shared-link/inspect/route.ts";
 
 const url = "https://chatgpt.com/share/6ae00e67-ccd0-83ee-9e89-4dc44c105407";
@@ -132,4 +132,53 @@ test("request timeout is returned as an explicit upstream timeout", async () => 
     }),
     error => error.code === "UPSTREAM_TIMEOUT" && error.statusCode === 504
   );
+});
+
+test("a persistent upstream failure recovers the public active branch without private or alternate content", async () => {
+  const initial = new SharedImportError("UPSTREAM_UNAVAILABLE", "Unavailable", 502);
+  const snapshot = { ...exported, is_public: true, conversation_id: url.split("/").pop() };
+  let requests = 0;
+  const result = await recoverPublicShare(url + "?ogimg=plain", initial, async (endpoint, options) => {
+    requests++;
+    assert.equal(endpoint, url.replace("/share/", "/backend-anon/share/"));
+    assert.equal(options.credentials, "omit");
+    assert.equal(options.redirect, "manual");
+    assert.equal(options.cache, "no-store");
+    assert.deepEqual(options.headers, { Accept: "application/json" });
+    return Response.json(snapshot);
+  });
+  assert.equal(requests, 1);
+  assert.equal(result.canonicalUrl, url);
+  assert.equal(result.conversation.url, url);
+  assert.deepEqual(result.conversation.messages.map(m => m.id), ["u", "a"]);
+  assert.doesNotMatch(JSON.stringify(result), /Wrong branch|tool call|internal|hidden/);
+});
+
+test("incomplete replies can recover, but a different, blocked or incomplete snapshot cannot replace the share", async () => {
+  const initial = new SharedImportError("INCOMPLETE_SHARE", "Missing answer");
+  const valid = { ...exported, is_public: true, conversation_id: url.split("/").pop() };
+  const recovered = await recoverPublicShare(url, initial, async () => Response.json(valid));
+  assert.equal(recovered.conversation.messageCount, 2);
+  for (const change of [
+    { is_public: false }, { conversation_id: "wrong" }, { current_node: "missing" },
+    { moderation_state: { has_been_blocked: true } }, { current_node: "user" },
+    { mapping: { final: { parent: null, message: message("a", "assistant", "This response couldn’t load.") } } },
+  ]) {
+    await assert.rejects(recoverPublicShare(url, initial, async () => Response.json({ ...valid, ...change })),
+      error => error === initial);
+  }
+  for (const invalid of [new Response("error", { status: 503 }), new Response("preview"),
+    Response.json("x".repeat(8_000_001)), new Response(null, { status: 302 })]) {
+    await assert.rejects(recoverPublicShare(url, initial, async () => invalid), error => error === initial);
+  }
+});
+
+test("never request an alternate snapshot for private URLs, denied access, or deleted shares", async () => {
+  let calls = 0;
+  for (const [input, code] of [[url, "SHARE_NOT_FOUND"], [url, "SHARE_UNAVAILABLE"],
+    [url.replace("/share/", "/c/"), "INCOMPLETE_SHARE"]]) {
+    const failure = new SharedImportError(code, "unavailable");
+    await assert.rejects(recoverPublicShare(input, failure, async () => { calls++; }), error => error === failure);
+  }
+  assert.equal(calls, 0);
 });

@@ -27,6 +27,13 @@ const PRESENTATIONS: Record<string, SharedImportFailurePresentation> = {
     nextStep: "Open the share in ChatGPT and use Capture ChatGPT, or import your ChatGPT data export. The website does not need your ChatGPT login or cookies.",
     canRetry: false,
   },
+  INCOMPLETE_SHARE: {
+    kind: "upstream",
+    title: "An answer is missing from this share",
+    explanation: "Import stopped so the PDF would not contain an error message in place of the answer.",
+    nextStep: "Retry the import. If the full answer is visible on the shared page, use Capture ChatGPT. Otherwise import the original conversation from your ChatGPT data export.",
+    canRetry: true,
+  },
   UPSTREAM_UNAVAILABLE: {
     kind: "upstream",
     title: "ChatGPT could not provide this share",

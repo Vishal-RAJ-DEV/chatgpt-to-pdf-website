@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import { preferences, richFixture } from "./fixtures.mjs";
 
 test("extension document retains print settings and rich content", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/features/import");
   const document = {
     schemaVersion: 1,
     conversation: richFixture(),
@@ -28,7 +28,7 @@ test("extension document retains print settings and rich content", async ({ page
 });
 
 test("invalid extension version cannot open a print job", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/features/import");
   await page.locator("#conversation-file").setInputFiles({
     name: "conversation.chatpdf.json",
     mimeType: "application/json",

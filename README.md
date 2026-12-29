@@ -122,7 +122,7 @@ npm run test:browser
 
 ## Deployment
 
-The repository includes Next.js/Vercel configuration, but a green build is not deployment approval. On Vercel, server-side ChatGPT share retrieval is blocked by the application regardless of its environment flag. Prefer local capture and official user exports.
+See [Deploy on Oracle Cloud](docs/production.md) for the single-host Docker Compose setup, HTTPS, verification and rollback.
 
 ## License
 

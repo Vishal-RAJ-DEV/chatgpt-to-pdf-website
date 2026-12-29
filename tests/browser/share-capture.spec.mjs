@@ -26,7 +26,7 @@ test("a validated share snapshot imports from clipboard and opens rich PDF previ
   await page.evaluate(text => navigator.clipboard.writeText(text), snapshot);
   await page.getByRole("button", { name: "Import captured conversation" }).click();
   await expect(page.getByText("Structured conversation extracted (partial snapshot)")).toBeVisible();
-  await expect(page.getByText("Write a loop in C++.", { exact: true }).first()).toBeVisible();
+  await expect(page.frameLocator("iframe").getByText("Write a loop in C++.", { exact: true }).first()).toBeVisible();
   await expect(page.getByText("Loop example", { exact: false }).first()).toBeVisible();
 
   const print = page.waitForEvent("popup");

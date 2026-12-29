@@ -35,7 +35,7 @@ export async function readPublicPage<T>(request: () => Promise<{ status: number;
       if (status !== 200) throw new SharedImportError("SHARE_UNAVAILABLE", "ChatGPT did not serve this public page.", 502);
       return await read();
     } catch (error) {
-      if (attempt || !(error instanceof SharedImportError) || error.code !== "UPSTREAM_UNAVAILABLE") throw error;
+      if (attempt || !(error instanceof SharedImportError) || !["UPSTREAM_UNAVAILABLE", "INCOMPLETE_SHARE"].includes(error.code)) throw error;
       await pause();
     }
   }
@@ -51,11 +51,13 @@ export async function importBrowserShare(input: string) {
   try {
     browser = await launchBrowser();
     const url = checked.canonicalUrl;
-    const context = await browser.newContext({
-      javaScriptEnabled: false, serviceWorkers: "block", acceptDownloads: false,
-    });
+    const launched = browser;
     const deadline = Date.now() + 32_000;
     return await readPublicPage(async () => {
+      // Isolate the retry from cookies and cached failures of the first attempt.
+      const context = await launched.newContext({
+        javaScriptEnabled: false, serviceWorkers: "block", acceptDownloads: false,
+      });
       const page = await context.newPage();
       // Intercept before each request, including redirect hops. No external
       // subresources, scripts, sign-in pages or subsequent navigations.
@@ -94,10 +96,18 @@ export async function importBrowserShare(input: string) {
           if (payload === null || (payload === undefined && Number(headers["content-length"]) > 8_000_000)) {
             throw new SharedImportError("SHARE_TOO_LARGE", "The shared page exceeds the import limit.", 413);
           }
-          const imported = payload !== undefined
-            ? importMobilePayload(payload, url)
-            : extractSharedConversation(await response.text(), url);
-          return { ...imported, canonicalUrl: url };
+          try {
+            const imported = payload !== undefined
+              ? importMobilePayload(payload, url)
+              : extractSharedConversation(await response.text(), url);
+            return { ...imported, canonicalUrl: url };
+          } catch (error) {
+            if (!(error instanceof SharedImportError) || error.code !== "INCOMPLETE_SHARE"
+              || !payload || Number(headers["content-length"]) > 8_000_000) throw error;
+            const html = await response.text();
+            if (new TextEncoder().encode(html).length > 8_000_000) throw error;
+            return { ...importMobilePayload(payload, url, html), canonicalUrl: url };
+          }
         },
       };
     });

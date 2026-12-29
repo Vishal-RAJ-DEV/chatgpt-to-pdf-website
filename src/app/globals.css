@@ -13,20 +13,14 @@
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; }
 body { min-height: 100vh; margin: 0; background: #fbfdf9; font-family: Arial, Helvetica, sans-serif; }
-::selection { background: #c2ebcd; color: #163f2d; }
-.hero-wash {
-  background-color: #f9fcf7;
-  background-image:
-    radial-gradient(circle at 13% 19%, rgba(196, 232, 205, .23), transparent 36%),
-    radial-gradient(circle at 85% 76%, rgba(230, 245, 226, .8), transparent 42%);
-}
+::selection { background: #def851; color: #101b45; }
 .skip-link {
   position: fixed;
   left: 1rem;
   top: -5rem;
   z-index: 100;
   border-radius: .5rem;
-  background: #153f30;
+  background: #153ad1;
   padding: .7rem 1rem;
   color: white;
   font-weight: 700;

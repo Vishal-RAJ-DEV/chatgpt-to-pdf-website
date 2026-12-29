@@ -1,5 +1,6 @@
+import { importExportedConversation } from "@/lib/import/export-conversation";
 import { validateChatGPTShareLink } from "@/lib/security/shared-link";
-import { extractSharedConversation, SharedImportError } from "./shared-page-import";
+import { extractSharedConversation, failedReply, SharedImportError } from "./shared-page-import";
 
 export { extractSharedConversation, SharedImportError } from "./shared-page-import";
 
@@ -48,28 +49,7 @@ export async function retrieveSharedConversation(input: unknown, fetcher: typeof
       throw new SharedImportError("UNEXPECTED_RESPONSE", "ChatGPT did not return a conversation page.", 502);
     }
 
-    const reader = response.body?.getReader();
-    if (!reader) throw new SharedImportError("EMPTY_RESPONSE", "ChatGPT returned an empty conversation page.", 502);
-
-    let size = 0;
-    let html = "";
-    const decoder = new TextDecoder();
-    while (true) {
-      const part = await reader.read();
-      if (part.done) break;
-      size += part.value.byteLength;
-      if (size > MAX_BYTES) {
-        await reader.cancel();
-        throw new SharedImportError(
-          "SHARE_TOO_LARGE",
-          "This share exceeds the 8 MB retrieval limit. Use browser capture or import a ChatGPT JSON export instead.",
-          413,
-        );
-      }
-      html += decoder.decode(part.value, { stream: true });
-    }
-    html += decoder.decode();
-
+    const html = await readShareBody(response);
     return {
       ...extractSharedConversation(html, checked.canonicalUrl),
       canonicalUrl: checked.canonicalUrl,
@@ -88,5 +68,70 @@ export async function retrieveSharedConversation(input: unknown, fetcher: typeof
       "The shared conversation could not be imported. Try browser capture or ChatGPT data export instead.",
       502,
     );
+  }
+}
+
+
+async function readShareBody(response: Response) {
+  const reader = response.body?.getReader();
+  if (!reader) throw new SharedImportError("EMPTY_RESPONSE", "ChatGPT returned an empty conversation page.", 502);
+
+  let size = 0;
+  let body = "";
+  const decoder = new TextDecoder();
+  while (true) {
+    const part = await reader.read();
+    if (part.done) break;
+    size += part.value.byteLength;
+    if (size > MAX_BYTES) {
+      await reader.cancel();
+      throw new SharedImportError(
+        "SHARE_TOO_LARGE",
+        "This share exceeds the 8 MB retrieval limit. Use browser capture or import a ChatGPT JSON export instead.",
+        413,
+      );
+    }
+    body += decoder.decode(part.value, { stream: true });
+  }
+  body += decoder.decode();
+  return body;
+}
+
+/** A public page can contain a failed reply while its anonymous share
+ * snapshot still has the answer. Keep the original diagnostic if unavailable. */
+export async function recoverPublicShare(input: string, error: unknown, fetcher: typeof fetch = fetch) {
+  if (!(error instanceof SharedImportError)
+    || !["INCOMPLETE_SHARE", "UPSTREAM_UNAVAILABLE"].includes(error.code)) throw error;
+  const checked = validateChatGPTShareLink(input);
+  if (!checked.ok) throw error;
+  try {
+    const response = await fetcher("https://chatgpt.com/backend-anon/share/" + checked.shareId, {
+      redirect: "manual",
+      cache: "no-store",
+      credentials: "omit",
+      signal: AbortSignal.timeout(10_000),
+      headers: { Accept: "application/json" },
+    });
+    if (response.status !== 200 || response.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
+      await response.body?.cancel();
+      throw error;
+    }
+    const snapshot = JSON.parse(await readShareBody(response));
+    const moderation = snapshot?.moderation_state;
+    if (snapshot?.is_public !== true || snapshot.conversation_id !== checked.shareId
+      || moderation?.has_been_blocked || moderation?.has_been_auto_blocked
+      || typeof snapshot.current_node !== "string" || !snapshot.mapping
+      || !Object.hasOwn(snapshot.mapping, snapshot.current_node)) throw error;
+
+    // Only send normalized, visible messages on the active branch to the client.
+    const imported = importExportedConversation(snapshot);
+    const { conversation } = imported;
+    const replies = conversation.messages.filter(m => m.role === "assistant");
+    if (!replies.length || replies.some(m => failedReply(m.plainText))) throw error;
+    conversation.url = conversation.capturedUrl = checked.canonicalUrl;
+    conversation.capturedAt = new Date().toISOString();
+    return { ...imported, canonicalUrl: checked.canonicalUrl };
+  } catch {
+    throw error;
   }
 }
